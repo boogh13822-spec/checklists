@@ -3,7 +3,7 @@ import type {Bindings,UserRow} from '../types';
 import {safeFallbackConfig,enqueueFallback,loadFallbackConfig,seal,unseal} from './fallback';
 import {normalizePhone} from './utils';
 import {loadSettings} from './settings';
-import {broadcastTemplateSettings,renderBroadcastTemplate,validateBroadcastTemplate,type BroadcastTemplateSettings} from './broadcast-template';
+import {prepareBroadcastTemplateSettings,renderBroadcastTemplate,validateBroadcastTemplate,type BroadcastTemplateSettings} from './broadcast-template';
 type BroadcastBody={message:string;templateVersion?:1;settings?:BroadcastTemplateSettings};
 export type Broadcast={id:string;created_by:number;message:string;destinations:string;status:string;max_user_id:number;audience:number;cursor:number;queued:number;skipped:number;error:string|null;owner:string|null;until_ms:number;expires_at:number;created_at:string;updated_at:string};
 const destinations=(c:Awaited<ReturnType<typeof loadFallbackConfig>>)=>JSON.stringify(c.channels.map(x=>({channel:x.channel,chatId:x.chatId})).sort((a,b)=>a.channel.localeCompare(b.channel)));
@@ -29,7 +29,7 @@ export async function createBroadcast(env:Bindings,actor:number,input:unknown):P
   if(!safeFallbackConfig(env,config).encryptionKeyConfigured||config.channels.some(c=>!c.token&&!(c.channel==='telegram'?env.TELEGRAM_BOT_TOKEN:env.BALE_BOT_TOKEN)))throw Error('ADMIN_MODE_REQUIRED');
   const audience=await broadcastAudience(env);
   if(!audience.eligible)throw Error('EMPTY_AUDIENCE');
-  const settings=broadcastTemplateSettings(await loadSettings(env,true));
+  const settings=await prepareBroadcastTemplateSettings(env,await loadSettings(env,true),message);
   const encrypted=await seal(env,{message,templateVersion:1,settings} satisfies BroadcastBody,'broadcast:'+b.requestId);
   // Admission limit is enforced under the write lock, not by a stale preflight count.
   await env.DB.prepare(`INSERT OR IGNORE INTO broadcasts(id,created_by,message,destinations,max_user_id,audience,expires_at)
@@ -103,6 +103,6 @@ export async function previewBroadcast(env:Bindings,input:unknown){
   validateBroadcastTemplate(template);
   const user=await env.DB.prepare("SELECT id,name,nickname,phone,points,lifetime_points,tier,referral_code,last_visit_date FROM users WHERE role='customer' AND is_active=1 AND sms_opt_in=1 ORDER BY id LIMIT 1").first<UserRow>();
   if(!user)throw Error('EMPTY_AUDIENCE');
-  const settings=broadcastTemplateSettings(await loadSettings(env,true));
+  const settings=await prepareBroadcastTemplateSettings(env,await loadSettings(env,true),template);
   return {message:renderBroadcastTemplate(template,user,settings),sampleUserId:user.id};
 }

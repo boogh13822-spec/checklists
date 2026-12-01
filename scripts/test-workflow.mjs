@@ -440,6 +440,24 @@ try {
     await test('v11 preview enforces role, CSRF, empty audience, length and rate limit',async()=>{
       reset();const path='/api/admin/broadcasts/preview',body={message:'{name}'};assert.equal((await post(path,body,{anonymous:true})).r.status,401);assert.equal((await post(path,body,{role:'staff'})).r.status,403);assert.equal((await post(path,body,{origin:'https://evil.test'})).r.status,403);assert.equal((await post(path,body)).data.code,'EMPTY_AUDIENCE');bulkCustomers(1);assert.equal((await post(path,{message:'x'.repeat(1501)})).data.code,'INVALID_BROADCAST');for(let i=0;i<18;i++)assert.equal((await post(path,body)).r.status,200);assert.equal((await post(path,body)).r.status,429);assert.equal(rows().length,0);assert.equal(calls.length,0);
     });
+    await test('v12 weather/advice/temp preview and broadcast snapshot use the weather service once, not per customer or retry',async()=>{
+      reset();await configured({deliveryMode:'admin'});bulkCustomers(4);env.OPENWEATHER_API_KEY='test-weather-key';let weatherCalls=0;
+      globalThis.fetch=async()=>{weatherCalls++;return new Response(JSON.stringify({name:'Tehran',main:{temp:-3},weather:[{id:600}]}));};
+      const message='{name}: {weather} | {{ temp }}°C | { advice }';
+      const preview=await m.previewBroadcast(env,{message});assert(!/[{}]/.test(preview.message));assert(preview.message.includes('۳'));assert(!preview.message.includes('undefined'));assert.equal(rows().length,0);assert.equal(weatherCalls,1);
+      const input=bulkInput({message}),r=await m.createBroadcast(env,1,input);assert.equal(weatherCalls,2);const body=await m.unseal(env,db.prepare('SELECT message FROM broadcasts WHERE id=?').get(r.id).message,'broadcast:'+r.id);assert(body.settings.weatherContext.advice.length>0);assert(body.settings.weatherContext.weather.length>0);assert.equal(body.settings.weatherContext.temp,'-۳');assert(!JSON.stringify(body).includes('test-weather-key'));
+      globalThis.fetch=async()=>{throw Error('must use snapshot');};await m.createBroadcast(env,1,input);for(let i=0;i<3;i++)await m.resumeBroadcast(env,r.id);assert.equal(rows().length,8);const messages=(await m.fallbackHistory(env)).items.filter(j=>j.broadcast_id===r.id).map(j=>j.content.message);assert(messages.every(text=>text.includes(body.settings.weatherContext.advice)&&text.includes(body.settings.weatherContext.weather)&&text.includes('-۳')));
+    });
+    await test('v12 missing weather key or provider failure blocks preview/create before campaign or queue writes',async()=>{
+      reset();await configured({deliveryMode:'admin'});bulkCustomers(1);for(const message of ['{weather}','{{advice}}','{ temp }']){
+        await assert.rejects(()=>m.createBroadcast(env,1,bulkInput({message})),/BROADCAST_WEATHER_UNAVAILABLE/);
+        const preview=await post('/api/admin/broadcasts/preview',{message});assert.equal(preview.data.code,'BROADCAST_WEATHER_UNAVAILABLE');
+      }
+      env.OPENWEATHER_API_KEY='test-weather-key';globalThis.fetch=async()=>new Response('',{status:503});const response=await post('/api/admin/broadcasts',bulkInput({message:'{advice}'}));assert.equal(response.data.code,'BROADCAST_WEATHER_UNAVAILABLE');assert.equal(db.prepare('SELECT COUNT(*) n FROM broadcasts').get().n,0);assert.equal(rows().length,0);
+    });
+    await test('v12 templates without weather tokens never require a weather key or provider call',async()=>{
+      reset();await configured({deliveryMode:'admin'});bulkCustomers(1);globalThis.fetch=async()=>{throw Error('unexpected weather request');};const message='{name} {city}';const preview=await m.previewBroadcast(env,{message});assert(preview.message);const r=await m.createBroadcast(env,1,bulkInput({message}));await m.resumeBroadcast(env,r.id);assert.equal(rows().length,2);
+    });
     console.log(`\n${passed}/${passed} customer workflow checks passed (actual Worker/SQLite/WebCrypto, mocked providers).`);
   }finally{globalThis.fetch=originalFetch;console.warn=originalWarn;db?.close();}
 }finally{await rm(dir,{recursive:true,force:true});}

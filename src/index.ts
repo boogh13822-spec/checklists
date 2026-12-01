@@ -137,7 +137,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'broadcast-templates-v11';
+const APP_BUILD = 'broadcast-weather-v12';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -2408,7 +2408,7 @@ app.post('/api/admin/broadcasts/preview',requireApiRole('admin'),async(c)=>{
   if(!rate)return fail(c,'کنترل امن درخواست در دسترس نیست.',503,'RATE_LIMIT_UNAVAILABLE');
   if(!rate.allowed)return fail(c,'حداکثر بیست پیش‌نمایش در دقیقه.',429,'RATE_LIMITED');
   try{const {previewBroadcast}=await import('./lib/broadcasts');return ok(c,await previewBroadcast(c.env,input));}
-  catch(e){const code=e instanceof Error?e.message:'';const messages:Record<string,string>={INVALID_BROADCAST:'متن معتبر ۱ تا ۱۵۰۰ کاراکتری وارد کنید.',UNKNOWN_BROADCAST_VARIABLE:'متغیر نامعتبر یا آکولاد ناقص است؛ از راهنمای متغیرهای پیام همگانی استفاده کنید.',BROADCAST_RENDER_TOO_LONG:'متن پس از جای‌گذاری بیش از ۲۰۰۰ کاراکتر می‌شود؛ کوتاه‌ترش کنید.',EMPTY_AUDIENCE:'مشتری فعالِ موافق دریافت پیام برای نمونه وجود ندارد.'};return fail(c,messages[code]??'پیش‌نمایش موقتاً در دسترس نیست.',messages[code]?400:503,messages[code]?code:'BROADCAST_PREVIEW_UNAVAILABLE');}
+  catch(e){const code=e instanceof Error?e.message:'';const messages:Record<string,string>={BROADCAST_WEATHER_UNAVAILABLE:'آب‌وهوا دریافت نشد؛ کلید OpenWeather و شهر کافه را بررسی و دوباره تلاش کنید. هیچ کمپین جدیدی ثبت نشد.',INVALID_BROADCAST:'متن معتبر ۱ تا ۱۵۰۰ کاراکتری وارد کنید.',UNKNOWN_BROADCAST_VARIABLE:'متغیر نامعتبر یا آکولاد ناقص است؛ از راهنمای متغیرهای پیام همگانی استفاده کنید.',BROADCAST_RENDER_TOO_LONG:'متن پس از جای‌گذاری بیش از ۲۰۰۰ کاراکتر می‌شود؛ کوتاه‌ترش کنید.',EMPTY_AUDIENCE:'مشتری فعالِ موافق دریافت پیام برای نمونه وجود ندارد.'};return fail(c,messages[code]??'پیش‌نمایش موقتاً در دسترس نیست.',messages[code]?400:503,messages[code]?code:'BROADCAST_PREVIEW_UNAVAILABLE');}
 });
 app.post('/api/admin/broadcasts',requireApiRole('admin'),async(c)=>{
   let input;try{input=await c.req.json();}catch{return fail(c,'درخواست نامعتبر است.',400,'BAD_JSON');}
@@ -2418,7 +2418,7 @@ app.post('/api/admin/broadcasts',requireApiRole('admin'),async(c)=>{
   try{const {createBroadcast}=await import('./lib/broadcasts');const result=await createBroadcast(c.env,c.get('user')!.uid,input);
     await audit(c,'broadcast_create',{targetType:'broadcast',targetId:result.id,details:'ایجاد پیام همگانی برای مقصد ادمین؛ ارسال به مشتری دستی است.'});
     return ok(c,result,202);
-  }catch(e){const code=e instanceof Error?e.message:'';const messages:Record<string,string>={UNKNOWN_BROADCAST_VARIABLE:'متغیر نامعتبر یا آکولاد ناقص است؛ راهنمای متغیرها را بررسی کنید.',INVALID_BROADCAST:'متن ۱ تا ۱۵۰۰ کاراکتر و تأییدهای مخاطب/ادمین لازم است.',ADMIN_MODE_REQUIRED:'ابتدا حالت فقط ادمین و مقصد بله/تلگرام را ذخیره کنید.',EMPTY_AUDIENCE:'مشتری فعالِ موافق دریافت پیام وجود ندارد.',REQUEST_ID_CONFLICT:'شناسهٔ پیگیری با درخواست قبلی مطابقت ندارد.',BROADCAST_CAPACITY_OR_MODE:'حداکثر سه پیام همگانی فعال مجاز است؛ وضعیت روش ارسال را هم بررسی کنید.'};return fail(c,messages[code]??'ثبت پیام همگانی ناموفق بود؛ همان درخواست را دوباره پیگیری کنید.',messages[code]?409:503,messages[code]?code:'BROADCAST_UNAVAILABLE');}
+  }catch(e){const code=e instanceof Error?e.message:'';const messages:Record<string,string>={BROADCAST_WEATHER_UNAVAILABLE:'آب‌وهوا دریافت نشد؛ کلید OpenWeather و شهر کافه را بررسی و دوباره تلاش کنید. هیچ کمپین جدیدی ثبت نشد.',UNKNOWN_BROADCAST_VARIABLE:'متغیر نامعتبر یا آکولاد ناقص است؛ راهنمای متغیرها را بررسی کنید.',INVALID_BROADCAST:'متن ۱ تا ۱۵۰۰ کاراکتر و تأییدهای مخاطب/ادمین لازم است.',ADMIN_MODE_REQUIRED:'ابتدا حالت فقط ادمین و مقصد بله/تلگرام را ذخیره کنید.',EMPTY_AUDIENCE:'مشتری فعالِ موافق دریافت پیام وجود ندارد.',REQUEST_ID_CONFLICT:'شناسهٔ پیگیری با درخواست قبلی مطابقت ندارد.',BROADCAST_CAPACITY_OR_MODE:'حداکثر سه پیام همگانی فعال مجاز است؛ وضعیت روش ارسال را هم بررسی کنید.'};return fail(c,messages[code]??'ثبت پیام همگانی ناموفق بود؛ همان درخواست را دوباره پیگیری کنید.',messages[code]?409:503,messages[code]?code:'BROADCAST_UNAVAILABLE');}
 });
 app.post('/api/admin/broadcasts/:id/:action',requireApiRole('admin'),async(c)=>{
   const action=c.req.param('action'),id=c.req.param('id');if(!['continue','stop'].includes(action)||!/^bulk-[a-zA-Z0-9-]{16,70}$/.test(id))return fail(c,'عملیات نامعتبر است.',400,'INVALID_ACTION');

@@ -3286,6 +3286,21 @@ function validateBroadcastTemplate(template) {
 function broadcastTemplateSettings(settings) {
   return { cafe_name: settings.cafe_name, cafe_city: settings.cafe_city, tier_labels: { ...settings.tier_labels } };
 }
+async function prepareBroadcastTemplateSettings(env, settings, template) {
+  validateBroadcastTemplate(template);
+  const snapshot = broadcastTemplateSettings(settings);
+  let needsWeather = false;
+  template.replace(tokens(), (_m, a, b) => {
+    if (["weather", "temp", "advice"].includes(String(a ?? b).trim())) needsWeather = true;
+    return "";
+  });
+  if (needsWeather) {
+    const info = await fetchWeather(env, settings);
+    if (!info.ok) throw Error("BROADCAST_WEATHER_UNAVAILABLE");
+    snapshot.weatherContext = { weather: `${info.label} ${info.emoji}`.trim(), temp: toPersianDigits(info.temp), advice: info.advice };
+  }
+  return snapshot;
+}
 function renderBroadcastTemplate(template, user, settings) {
   validateBroadcastTemplate(template);
   const clean = (v) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
@@ -3302,6 +3317,9 @@ function renderBroadcastTemplate(template, user, settings) {
     cafe: clean(settings.cafe_name),
     city: clean(settings.cafe_city),
     referral_code: clean(user.referral_code || "\u2014"),
+    weather: clean(settings.weatherContext?.weather ?? "\u2014"),
+    temp: clean(settings.weatherContext?.temp ?? "\u2014"),
+    advice: clean(settings.weatherContext?.advice ?? "\u2014"),
     last_visit: hasVisit ? formatJalali(user.last_visit_date) : "\u2014",
     last_visit_days: hasVisit ? number(daysSince(user.last_visit_date)) : "\u2014"
   };
@@ -3314,6 +3332,7 @@ var init_broadcast_template = __esm({
   "src/lib/broadcast-template.ts"() {
     "use strict";
     init_db();
+    init_sms();
     init_utils();
     BROADCAST_VARIABLES = [
       { key: "name", label: "\u0646\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC" },
@@ -3325,6 +3344,9 @@ var init_broadcast_template = __esm({
       { key: "tier", label: "\u0646\u0627\u0645 \u0633\u0637\u062D \u0628\u0627\u0634\u06AF\u0627\u0647" },
       { key: "cafe", label: "\u0646\u0627\u0645 \u06A9\u0627\u0641\u0647" },
       { key: "city", label: "\u0634\u0647\u0631 \u06A9\u0627\u0641\u0647" },
+      { key: "weather", label: "\u0648\u0636\u0639\u06CC\u062A \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0648 \u0634\u06A9\u0644\u06A9" },
+      { key: "temp", label: "\u062F\u0645\u0627\u06CC \u0647\u0648\u0627 \u0628\u0647 \u0633\u0627\u0646\u062A\u06CC\u200C\u06AF\u0631\u0627\u062F" },
+      { key: "advice", label: "\u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0645\u062A\u0646\u0627\u0633\u0628 \u0628\u0627 \u0622\u0628\u200C\u0648\u0647\u0648\u0627" },
       { key: "referral_code", label: "\u06A9\u062F \u0645\u0639\u0631\u0641\u06CC \u0645\u0634\u062A\u0631\u06CC\u061B \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u0628\u0648\u062F \u2014" },
       { key: "last_visit", label: "\u062A\u0627\u0631\u06CC\u062E \u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F \u0628\u0647 \u0634\u0645\u0633\u06CC\u061B \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u0628\u0648\u062F \u2014" },
       { key: "last_visit_days", label: "\u062A\u0639\u062F\u0627\u062F \u0631\u0648\u0632 \u0627\u0632 \u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F\u061B \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u0628\u0648\u062F \u2014" }
@@ -3668,7 +3690,7 @@ async function createBroadcast(env, actor, input) {
   if (!safeFallbackConfig(env, config).encryptionKeyConfigured || config.channels.some((c) => !c.token && !(c.channel === "telegram" ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN))) throw Error("ADMIN_MODE_REQUIRED");
   const audience = await broadcastAudience(env);
   if (!audience.eligible) throw Error("EMPTY_AUDIENCE");
-  const settings = broadcastTemplateSettings(await loadSettings(env, true));
+  const settings = await prepareBroadcastTemplateSettings(env, await loadSettings(env, true), message);
   const encrypted = await seal(env, { message, templateVersion: 1, settings }, "broadcast:" + b.requestId);
   await env.DB.prepare(`INSERT OR IGNORE INTO broadcasts(id,created_by,message,destinations,max_user_id,audience,expires_at)
     SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM broadcasts WHERE status IN ('running','paused'))<3
@@ -3759,7 +3781,7 @@ async function previewBroadcast(env, input) {
   validateBroadcastTemplate(template);
   const user = await env.DB.prepare("SELECT id,name,nickname,phone,points,lifetime_points,tier,referral_code,last_visit_date FROM users WHERE role='customer' AND is_active=1 AND sms_opt_in=1 ORDER BY id LIMIT 1").first();
   if (!user) throw Error("EMPTY_AUDIENCE");
-  const settings = broadcastTemplateSettings(await loadSettings(env, true));
+  const settings = await prepareBroadcastTemplateSettings(env, await loadSettings(env, true), template);
   return { message: renderBroadcastTemplate(template, user, settings), sampleUserId: user.id };
 }
 var destinations;
@@ -4702,7 +4724,7 @@ var fallbackPanel = `
     <p class="hint">\u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645\u060C \u0628\u062F\u0648\u0646 \u0634\u0631\u0637 \u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F. \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0648 \u062D\u0633\u0627\u0628\u200C\u0647\u0627\u06CC \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u06A9\u0646\u0627\u0631 \u06AF\u0630\u0627\u0634\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0631\u0648\u0634 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u0641\u0642\u0637 \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0627\u062F\u0645\u06CC\u0646 \u0627\u0633\u062A\u061B \u067E\u06CC\u0627\u0645\u06A9 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0648 \u0647\u0632\u06CC\u0646\u0647\u0654 sms.ir \u0646\u062F\u0627\u0631\u062F.</p>
     <p id="bulk-audience" class="hint" role="status">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u2026</p>
     <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u061B \u0645\u062A\u063A\u06CC\u0631\u0647\u0627 \u0628\u0631\u0627\u06CC \u0647\u0631 \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u0627 \u062C\u0627\u06CC\u200C\u06AF\u0630\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} \u0639\u0632\u06CC\u0632\u060C \u062F\u0631 {cafe} \u0645\u0646\u062A\u0638\u0631 \u062F\u06CC\u062F\u0627\u0631\u062A \u0647\u0633\u062A\u06CC\u0645 \u2615"></textarea><p id="bulk-count" class="hint">\u06F0 / \u06F1\u06F5\u06F0\u06F0</p>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">\u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC\u061B \u0628\u0631\u0627\u06CC \u062F\u0631\u062C \u06A9\u0644\u06CC\u06A9 \u06A9\u0646\u06CC\u062F</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map((v) => `<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> \xB7 ${v.label}</button>`).join("")}</div><p class="hint mt-2">\u0646\u0645\u0648\u0646\u0647: {name} \u0639\u0632\u06CC\u0632\u060C \u0645\u0648\u062C\u0648\u062F\u06CC \u0627\u0645\u062A\u06CC\u0627\u0632\u062A \u062F\u0631 {cafe} \u0628\u0631\u0627\u0628\u0631 {points} \u0627\u0633\u062A\u061B \u0633\u0637\u062D: {tier}. \u0622\u06A9\u0648\u0644\u0627\u062F \u062A\u06A9\u06CC \u0648 {{name}} \u0647\u0631 \u062F\u0648 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0645\u062A\u063A\u06CC\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u06A9\u0648\u067E\u0646\u0650 \u0635\u0627\u062F\u0631\u0646\u0634\u062F\u0647 \u0645\u062B\u0644 {amount} \u06CC\u0627 {coupon} \u062F\u0631 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.</p></details>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">\u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC\u061B \u0628\u0631\u0627\u06CC \u062F\u0631\u062C \u06A9\u0644\u06CC\u06A9 \u06A9\u0646\u06CC\u062F</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map((v) => `<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> \xB7 ${v.label}</button>`).join("")}</div><p class="hint mt-2">\u0646\u0645\u0648\u0646\u0647: {name} \u0639\u0632\u06CC\u0632\u060C \u0645\u0648\u062C\u0648\u062F\u06CC \u0627\u0645\u062A\u06CC\u0627\u0632\u062A \u062F\u0631 {cafe} \u0628\u0631\u0627\u0628\u0631 {points} \u0627\u0633\u062A\u061B \u0633\u0637\u062D: {tier}. \u0622\u06A9\u0648\u0644\u0627\u062F \u062A\u06A9\u06CC \u0648 {{name}} \u0647\u0631 \u062F\u0648 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. {weather} \u0648\u0636\u0639\u06CC\u062A \u0647\u0648\u0627\u060C {temp} \u062F\u0645\u0627\u06CC \u0633\u0627\u0646\u062A\u06CC\u200C\u06AF\u0631\u0627\u062F \u0648 {advice} \u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0645\u062A\u0646\u0627\u0633\u0628 \u0628\u0627 \u0647\u0648\u0627\u0633\u062A\u061B \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u062A\u0646\u0638\u06CC\u0645 \u0634\u0647\u0631 \u0648 \u06A9\u0644\u06CC\u062F OpenWeather. \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0647\u0646\u06AF\u0627\u0645 \u0634\u0631\u0648\u0639 \u062B\u0627\u0628\u062A \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u06A9\u0645\u06CC \u0645\u062A\u0641\u0627\u0648\u062A \u0628\u0627\u0634\u062F. \u0645\u062A\u063A\u06CC\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u06A9\u0648\u067E\u0646\u0650 \u0635\u0627\u062F\u0631\u0646\u0634\u062F\u0647 \u0645\u062B\u0644 {amount} \u06CC\u0627 {coupon} \u062F\u0631 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.</p></details>
     <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0628\u0627 \u06CC\u06A9 \u0645\u0634\u062A\u0631\u06CC \u0648\u0627\u0642\u0639\u06CC</button>
     <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u060C \u062A\u0645\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0647\u0633\u062A\u0646\u062F.</label>
     <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> \u0645\u06CC\u200C\u062F\u0627\u0646\u0645 \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u062E\u0648\u062F\u0645 \u0628\u0627\u06CC\u062F \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0628\u0641\u0631\u0633\u062A\u0645.</label></fieldset>
@@ -4872,7 +4894,7 @@ var fallbackScripts = String.raw`
     }
     bulkBusy=true;el('bulk-fields').disabled=true;setLoading(this,true);
     try{var r=await api('/api/admin/broadcasts',{method:'POST',body:bulkSnapshot});bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-text').value='';el('bulk-count').textContent='۰ / ۱۵۰۰';previewSequence++;el('bulk-preview-text').textContent='';el('bulk-audience-confirm').checked=false;el('bulk-admin-confirm').checked=false;el('bulk-result').textContent='درخواست '+r.id+' ثبت شد؛ آماده‌سازی مرحله‌ای است، نه تحویل به مشتری. Cron ادامه می‌دهد؛ وضعیت را تازه‌سازی کنید.';await broadcasts();}
-    catch(e){if(['UNKNOWN_BROADCAST_VARIABLE','INVALID_BROADCAST'].includes(e.code)){bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-result').textContent=e.message+' — متن را اصلاح کنید.';}else{el('bulk-result').textContent=e.message+' — همان درخواست محفوظ است؛ دوباره همان دکمه را بزنید.';}report(e);}
+    catch(e){if(['UNKNOWN_BROADCAST_VARIABLE','INVALID_BROADCAST','BROADCAST_WEATHER_UNAVAILABLE'].includes(e.code)){bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-result').textContent=e.message+' — متن را اصلاح کنید.';}else{el('bulk-result').textContent=e.message+' — همان درخواست محفوظ است؛ دوباره همان دکمه را بزنید.';}report(e);}
     finally{bulkBusy=false;el('bulk-fields').disabled=!!bulkSnapshot;setLoading(this,false);}
   });
   el('bulk-reset').addEventListener('click',async function(){if(bulkBusy)return;if(bulkSnapshot&&!await confirmAction({title:'کنارگذاشتن پیگیری',message:'ممکن است درخواست قبلی ثبت شده باشد. ابتدا فهرست را بررسی کنید؛ ساخت درخواست تازه می‌تواند پیام را تکراری کند. فقط پیگیری مرورگر کنار گذاشته شود؟',confirmText:'پذیرش خطر تکرار'}))return;bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-fields').disabled=false;el('bulk-result').textContent='پیگیری مرورگر کنار گذاشته شد؛ کمپین ثبت‌شده لغو نشده است.';});
@@ -15700,7 +15722,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "broadcast-templates-v11";
+var APP_BUILD = "broadcast-weather-v12";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -17602,7 +17624,7 @@ app.post("/api/admin/broadcasts/preview", requireApiRole("admin"), async (c) => 
     return ok(c, await previewBroadcast2(c.env, input));
   } catch (e) {
     const code = e instanceof Error ? e.message : "";
-    const messages2 = { INVALID_BROADCAST: "\u0645\u062A\u0646 \u0645\u0639\u062A\u0628\u0631 \u06F1 \u062A\u0627 \u06F1\u06F5\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F.", UNKNOWN_BROADCAST_VARIABLE: "\u0645\u062A\u063A\u06CC\u0631 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0622\u06A9\u0648\u0644\u0627\u062F \u0646\u0627\u0642\u0635 \u0627\u0633\u062A\u061B \u0627\u0632 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646\u06CC\u062F.", BROADCAST_RENDER_TOO_LONG: "\u0645\u062A\u0646 \u067E\u0633 \u0627\u0632 \u062C\u0627\u06CC\u200C\u06AF\u0630\u0627\u0631\u06CC \u0628\u06CC\u0634 \u0627\u0632 \u06F2\u06F0\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u06A9\u0648\u062A\u0627\u0647\u200C\u062A\u0631\u0634 \u06A9\u0646\u06CC\u062F.", EMPTY_AUDIENCE: "\u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC \u0646\u0645\u0648\u0646\u0647 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F." };
+    const messages2 = { BROADCAST_WEATHER_UNAVAILABLE: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u062F\u0631\u06CC\u0627\u0641\u062A \u0646\u0634\u062F\u061B \u06A9\u0644\u06CC\u062F OpenWeather \u0648 \u0634\u0647\u0631 \u06A9\u0627\u0641\u0647 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u0648 \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F. \u0647\u06CC\u0686 \u06A9\u0645\u067E\u06CC\u0646 \u062C\u062F\u06CC\u062F\u06CC \u062B\u0628\u062A \u0646\u0634\u062F.", INVALID_BROADCAST: "\u0645\u062A\u0646 \u0645\u0639\u062A\u0628\u0631 \u06F1 \u062A\u0627 \u06F1\u06F5\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631\u06CC \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F.", UNKNOWN_BROADCAST_VARIABLE: "\u0645\u062A\u063A\u06CC\u0631 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0622\u06A9\u0648\u0644\u0627\u062F \u0646\u0627\u0642\u0635 \u0627\u0633\u062A\u061B \u0627\u0632 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646\u06CC\u062F.", BROADCAST_RENDER_TOO_LONG: "\u0645\u062A\u0646 \u067E\u0633 \u0627\u0632 \u062C\u0627\u06CC\u200C\u06AF\u0630\u0627\u0631\u06CC \u0628\u06CC\u0634 \u0627\u0632 \u06F2\u06F0\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u06A9\u0648\u062A\u0627\u0647\u200C\u062A\u0631\u0634 \u06A9\u0646\u06CC\u062F.", EMPTY_AUDIENCE: "\u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC \u0646\u0645\u0648\u0646\u0647 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F." };
     return fail(c, messages2[code] ?? "\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0645\u0648\u0642\u062A\u0627\u064B \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0646\u06CC\u0633\u062A.", messages2[code] ? 400 : 503, messages2[code] ? code : "BROADCAST_PREVIEW_UNAVAILABLE");
   }
 });
@@ -17627,7 +17649,7 @@ app.post("/api/admin/broadcasts", requireApiRole("admin"), async (c) => {
     return ok(c, result, 202);
   } catch (e) {
     const code = e instanceof Error ? e.message : "";
-    const messages2 = { UNKNOWN_BROADCAST_VARIABLE: "\u0645\u062A\u063A\u06CC\u0631 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0622\u06A9\u0648\u0644\u0627\u062F \u0646\u0627\u0642\u0635 \u0627\u0633\u062A\u061B \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0645\u062A\u063A\u06CC\u0631\u0647\u0627 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.", INVALID_BROADCAST: "\u0645\u062A\u0646 \u06F1 \u062A\u0627 \u06F1\u06F5\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0648 \u062A\u0623\u06CC\u06CC\u062F\u0647\u0627\u06CC \u0645\u062E\u0627\u0637\u0628/\u0627\u062F\u0645\u06CC\u0646 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A.", ADMIN_MODE_REQUIRED: "\u0627\u0628\u062A\u062F\u0627 \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0648 \u0645\u0642\u0635\u062F \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F.", EMPTY_AUDIENCE: "\u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.", REQUEST_ID_CONFLICT: "\u0634\u0646\u0627\u0633\u0647\u0654 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0628\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0642\u0628\u0644\u06CC \u0645\u0637\u0627\u0628\u0642\u062A \u0646\u062F\u0627\u0631\u062F.", BROADCAST_CAPACITY_OR_MODE: "\u062D\u062F\u0627\u06A9\u062B\u0631 \u0633\u0647 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0641\u0639\u0627\u0644 \u0645\u062C\u0627\u0632 \u0627\u0633\u062A\u061B \u0648\u0636\u0639\u06CC\u062A \u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 \u0631\u0627 \u0647\u0645 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." };
+    const messages2 = { BROADCAST_WEATHER_UNAVAILABLE: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u062F\u0631\u06CC\u0627\u0641\u062A \u0646\u0634\u062F\u061B \u06A9\u0644\u06CC\u062F OpenWeather \u0648 \u0634\u0647\u0631 \u06A9\u0627\u0641\u0647 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u0648 \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F. \u0647\u06CC\u0686 \u06A9\u0645\u067E\u06CC\u0646 \u062C\u062F\u06CC\u062F\u06CC \u062B\u0628\u062A \u0646\u0634\u062F.", UNKNOWN_BROADCAST_VARIABLE: "\u0645\u062A\u063A\u06CC\u0631 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0622\u06A9\u0648\u0644\u0627\u062F \u0646\u0627\u0642\u0635 \u0627\u0633\u062A\u061B \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0645\u062A\u063A\u06CC\u0631\u0647\u0627 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.", INVALID_BROADCAST: "\u0645\u062A\u0646 \u06F1 \u062A\u0627 \u06F1\u06F5\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0648 \u062A\u0623\u06CC\u06CC\u062F\u0647\u0627\u06CC \u0645\u062E\u0627\u0637\u0628/\u0627\u062F\u0645\u06CC\u0646 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A.", ADMIN_MODE_REQUIRED: "\u0627\u0628\u062A\u062F\u0627 \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0648 \u0645\u0642\u0635\u062F \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F.", EMPTY_AUDIENCE: "\u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.", REQUEST_ID_CONFLICT: "\u0634\u0646\u0627\u0633\u0647\u0654 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0628\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0642\u0628\u0644\u06CC \u0645\u0637\u0627\u0628\u0642\u062A \u0646\u062F\u0627\u0631\u062F.", BROADCAST_CAPACITY_OR_MODE: "\u062D\u062F\u0627\u06A9\u062B\u0631 \u0633\u0647 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0641\u0639\u0627\u0644 \u0645\u062C\u0627\u0632 \u0627\u0633\u062A\u061B \u0648\u0636\u0639\u06CC\u062A \u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 \u0631\u0627 \u0647\u0645 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." };
     return fail(c, messages2[code] ?? "\u062B\u0628\u062A \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F\u061B \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0631\u0627 \u062F\u0648\u0628\u0627\u0631\u0647 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u06A9\u0646\u06CC\u062F.", messages2[code] ? 409 : 503, messages2[code] ? code : "BROADCAST_UNAVAILABLE");
   }
 });
