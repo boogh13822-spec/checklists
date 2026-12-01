@@ -53,7 +53,7 @@ export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:
       let eligible=false;
       if(row.job==='birthday' && user.birth_date){const [y,m,d]=user.birth_date.split('-').map(Number);const j=toJalali(y,m,d);eligible=j.jm===today.jm&&j.jd===today.jd;}
       if(row.job==='churn' && user.last_visit_date){const baseline=user.visits>=settings.churn_min_visits&&user.avg_visit_interval>0?user.avg_visit_interval:30;eligible=daysSince(user.last_visit_date)>baseline+settings.churn_grace_days&&(!user.last_churn_sms_at||daysSince(user.last_churn_sms_at)>=30);}
-      if(row.job==='weather')eligible=daysSince(user.last_visit_date||user.created_at)<=30;
+      if(row.job==='weather')eligible=true;
       if(eligible){
         attempts++;
         if(!/^09\d{9}$/.test(normalizePhone(user.phone))){

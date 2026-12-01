@@ -187,7 +187,7 @@ export function adminDashboardPage(input: {
     }
 
     <section id="financial-checks" class="glass rounded-2xl p-4 mb-4"><h2 class="font-bold text-sm">سلامت اصلاح فاکتورها</h2><p id="financial-checks-state" class="hint">در حال بررسی خواندنی…</p><div id="financial-checks-items" class="space-y-2"></div></section>
-    <section class="glass rounded-3xl p-5 mb-4 flex flex-wrap items-center gap-3"><div class="flex-1"><h2 class="font-bold">امروز از کجا شروع کنیم؟</h2><p class="hint">کارهای روزمره دم دست؛ تنظیمات فقط وقتی لازم دارید.</p></div><a href="/admin/fallback" class="btn btn-primary">میز پیام‌ها و ارسال دستی</a><a href="/staff" class="btn btn-ghost">ثبت خرید</a><a href="/admin/customers" class="btn btn-ghost">مشتریان</a></section>
+    <section class="glass rounded-3xl p-5 mb-4 flex flex-wrap items-center gap-3"><div class="flex-1"><h2 class="font-bold">امروز از کجا شروع کنیم؟</h2><p class="hint">کارهای روزمره دم دست؛ تنظیمات فقط وقتی لازم دارید.</p></div><a href="/admin/fallback" class="btn btn-primary">میز پیام‌ها، همگانی و ارسال دستی</a><a href="/staff" class="btn btn-ghost">ثبت خرید</a><a href="/admin/customers" class="btn btn-ghost">مشتریان</a></section>
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-4">
       ${statCard({
         label: 'کل مشتریان',

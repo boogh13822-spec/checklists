@@ -518,8 +518,12 @@ export const SCHEMA_TABLES = [
   },
   {
     "name": "fallback_jobs",
-    "sql": "CREATE TABLE IF NOT EXISTS fallback_jobs (\n  id TEXT PRIMARY KEY,\n  channel TEXT NOT NULL CHECK(channel IN ('telegram','bale')),\n  chat_id TEXT NOT NULL,\n  user_id INTEGER,\n  type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  handoff_key TEXT,\n  manual_sent_at TEXT,\n  manual_sent_by INTEGER,\n  reason TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending',\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_at INTEGER NOT NULL,\n  expires_at INTEGER NOT NULL,\n  locked_at INTEGER,\n  provider_id TEXT,\n  error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  completed_at TEXT\n);",
+    "sql": "CREATE TABLE IF NOT EXISTS fallback_jobs (\n  broadcast_id TEXT,\n  id TEXT PRIMARY KEY,\n  channel TEXT NOT NULL CHECK(channel IN ('telegram','bale')),\n  chat_id TEXT NOT NULL,\n  user_id INTEGER,\n  type TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  handoff_key TEXT,\n  manual_sent_at TEXT,\n  manual_sent_by INTEGER,\n  reason TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending',\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_at INTEGER NOT NULL,\n  expires_at INTEGER NOT NULL,\n  locked_at INTEGER,\n  provider_id TEXT,\n  error TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  completed_at TEXT\n);",
     "columns": [
+      {
+        "name": "broadcast_id",
+        "definition": "TEXT"
+      },
       {
         "name": "id",
         "definition": "TEXT PRIMARY KEY"
@@ -753,6 +757,76 @@ export const SCHEMA_TABLES = [
         "definition": "TEXT NOT NULL DEFAULT (datetime('now'))"
       }
     ]
+  },
+  {
+    "name": "broadcasts",
+    "sql": "CREATE TABLE IF NOT EXISTS broadcasts (\n  id TEXT PRIMARY KEY,\n  created_by INTEGER NOT NULL,\n  message TEXT NOT NULL,\n  destinations TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'running',\n  max_user_id INTEGER NOT NULL,\n  audience INTEGER NOT NULL,\n  cursor INTEGER NOT NULL DEFAULT 0,\n  queued INTEGER NOT NULL DEFAULT 0,\n  skipped INTEGER NOT NULL DEFAULT 0,\n  error TEXT,\n  owner TEXT,\n  until_ms INTEGER NOT NULL DEFAULT 0,\n  expires_at INTEGER NOT NULL,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n);",
+    "columns": [
+      {
+        "name": "id",
+        "definition": "TEXT PRIMARY KEY"
+      },
+      {
+        "name": "created_by",
+        "definition": "INTEGER NOT NULL"
+      },
+      {
+        "name": "message",
+        "definition": "TEXT NOT NULL"
+      },
+      {
+        "name": "destinations",
+        "definition": "TEXT NOT NULL"
+      },
+      {
+        "name": "status",
+        "definition": "TEXT NOT NULL DEFAULT 'running'"
+      },
+      {
+        "name": "max_user_id",
+        "definition": "INTEGER NOT NULL"
+      },
+      {
+        "name": "audience",
+        "definition": "INTEGER NOT NULL"
+      },
+      {
+        "name": "cursor",
+        "definition": "INTEGER NOT NULL DEFAULT 0"
+      },
+      {
+        "name": "queued",
+        "definition": "INTEGER NOT NULL DEFAULT 0"
+      },
+      {
+        "name": "skipped",
+        "definition": "INTEGER NOT NULL DEFAULT 0"
+      },
+      {
+        "name": "error",
+        "definition": "TEXT"
+      },
+      {
+        "name": "owner",
+        "definition": "TEXT"
+      },
+      {
+        "name": "until_ms",
+        "definition": "INTEGER NOT NULL DEFAULT 0"
+      },
+      {
+        "name": "expires_at",
+        "definition": "INTEGER NOT NULL"
+      },
+      {
+        "name": "created_at",
+        "definition": "TEXT NOT NULL DEFAULT (datetime('now'))"
+      },
+      {
+        "name": "updated_at",
+        "definition": "TEXT NOT NULL DEFAULT (datetime('now'))"
+      }
+    ]
   }
 ] as const;
 export const SCHEMA_INDEXES = [
@@ -879,5 +953,13 @@ export const SCHEMA_INDEXES = [
   {
     "name": "idx_invoice_receipts_due",
     "sql": "CREATE INDEX IF NOT EXISTS idx_invoice_receipts_due ON invoice_receipts(status,until_ms);"
+  },
+  {
+    "name": "idx_broadcasts_work",
+    "sql": "CREATE INDEX IF NOT EXISTS idx_broadcasts_work ON broadcasts(status,until_ms,updated_at);"
+  },
+  {
+    "name": "idx_fallback_broadcast",
+    "sql": "CREATE INDEX IF NOT EXISTS idx_fallback_broadcast ON fallback_jobs(broadcast_id,status);"
   }
 ] as const;

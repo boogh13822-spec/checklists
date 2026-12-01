@@ -137,7 +137,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'delivery-reliability-v9';
+const APP_BUILD = 'all-customers-v10';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -2399,6 +2399,37 @@ app.post('/api/admin/fallback/:id/retry', requireApiRole('admin'), async (c) => 
   await audit(c, 'fallback_retry', { targetType:'message', targetId:id, details:`تلاش مجدد آگاهانه مدیر (بدون تغییر مالی). نوبت قبلی: ${previous.previousAttempts} تلاش؛ نتیجه: ${(previous.previousError ?? 'نامشخص').slice(0,200)}؛ پذیرش خطر تکرار: ${body?.confirmDuplicateRisk === true ? 'بله' : 'خیر'}.` });
   return ok(c, { message:'دوباره در صف قرار گرفت؛ نتیجه در تاریخچه مشخص می‌شود.' }, 202);
 });
+app.get('/api/admin/broadcasts',requireApiRole('admin'),async(c)=>{
+  const {listBroadcasts}=await import('./lib/broadcasts');return ok(c,await listBroadcasts(c.env));
+});
+app.post('/api/admin/broadcasts',requireApiRole('admin'),async(c)=>{
+  let input;try{input=await c.req.json();}catch{return fail(c,'درخواست نامعتبر است.',400,'BAD_JSON');}
+  const {dbRateLimit}=await import('./lib/otp');const limit=await dbRateLimit(c.env.DB,'broadcast:create:'+c.get('user')!.uid,5,60);
+  if(!limit)return fail(c,'کنترل امن درخواست در دسترس نیست.',503,'RATE_LIMIT_UNAVAILABLE');
+  if(!limit.allowed){c.header('Retry-After',String(limit.retryAfter));return fail(c,'حداکثر پنج درخواست در دقیقه.',429,'RATE_LIMITED');}
+  try{const {createBroadcast}=await import('./lib/broadcasts');const result=await createBroadcast(c.env,c.get('user')!.uid,input);
+    await audit(c,'broadcast_create',{targetType:'broadcast',targetId:result.id,details:'ایجاد پیام همگانی برای مقصد ادمین؛ ارسال به مشتری دستی است.'});
+    return ok(c,result,202);
+  }catch(e){const code=e instanceof Error?e.message:'';const messages:Record<string,string>={INVALID_BROADCAST:'متن ۱ تا ۱۵۰۰ کاراکتر و تأییدهای مخاطب/ادمین لازم است.',ADMIN_MODE_REQUIRED:'ابتدا حالت فقط ادمین و مقصد بله/تلگرام را ذخیره کنید.',EMPTY_AUDIENCE:'مشتری فعالِ موافق دریافت پیام وجود ندارد.',REQUEST_ID_CONFLICT:'شناسهٔ پیگیری با درخواست قبلی مطابقت ندارد.',BROADCAST_CAPACITY_OR_MODE:'حداکثر سه پیام همگانی فعال مجاز است؛ وضعیت روش ارسال را هم بررسی کنید.'};return fail(c,messages[code]??'ثبت پیام همگانی ناموفق بود؛ همان درخواست را دوباره پیگیری کنید.',messages[code]?409:503,messages[code]?code:'BROADCAST_UNAVAILABLE');}
+});
+app.post('/api/admin/broadcasts/:id/:action',requireApiRole('admin'),async(c)=>{
+  const action=c.req.param('action'),id=c.req.param('id');if(!['continue','stop'].includes(action)||!/^bulk-[a-zA-Z0-9-]{16,70}$/.test(id))return fail(c,'عملیات نامعتبر است.',400,'INVALID_ACTION');
+  let body;try{body=await c.req.json();}catch{return fail(c,'درخواست نامعتبر است.',400,'BAD_JSON');}
+  if(body?.confirm!==true)return fail(c,'عملیات را تأیید کنید.',400,'CONFIRM_REQUIRED');
+  const {dbRateLimit}=await import('./lib/otp');const limit=await dbRateLimit(c.env.DB,'broadcast:action:'+c.get('user')!.uid,10,60);
+  if(!limit)return fail(c,'کنترل امن درخواست در دسترس نیست.',503,'RATE_LIMIT_UNAVAILABLE');
+  if(!limit.allowed)return fail(c,'حداکثر ده عملیات در دقیقه.',429,'RATE_LIMITED');
+  const {resumeBroadcast,stopBroadcast}=await import('./lib/broadcasts');
+  if(action==='stop'){try{await stopBroadcast(c.env,id,c.get('user')!.uid);}catch{return fail(c,'پیام همگانی یافت نشد.',404,'NOT_FOUND');}await audit(c,'broadcast_stop',{targetType:'broadcast',targetId:id,details:'توقف آماده‌سازی و لغو نسخه‌های منتظر؛ پیام در حال ارسال قابل پس‌گرفتن نیست.'});return ok(c,{stopped:true});}
+  return ok(c,{checked:await resumeBroadcast(c.env,id)});
+});
+app.post('/api/admin/campaigns/:job/continue',requireApiRole('admin'),async(c)=>{
+  const job=c.req.param('job');if(!['birthday','churn','weather'].includes(job))return fail(c,'کمپین نامعتبر است.',400,'INVALID_JOB');
+  const {dbRateLimit}=await import('./lib/otp');const limit=await dbRateLimit(c.env.DB,'campaign:continue:'+c.get('user')!.uid,5,60);
+  if(!limit)return fail(c,'کنترل امن درخواست در دسترس نیست.',503,'RATE_LIMIT_UNAVAILABLE');
+  if(!limit.allowed)return fail(c,'حداکثر پنج ادامه در دقیقه.',429,'RATE_LIMITED');
+  const {resumeAdminCampaign}=await import('./lib/campaigns');return ok(c,{checked:await resumeAdminCampaign(c.env,job as 'birthday'|'churn'|'weather',c.get('settings'))});
+});
 app.get('/api/admin/receipts',requireApiRole('admin'),async(c)=>{
   const counts=await c.env.DB.prepare('SELECT status,COUNT(*) AS n FROM invoice_receipts GROUP BY status').all();
   const items=await c.env.DB.prepare("SELECT invoice_id,status,error,attempts,created_at FROM invoice_receipts WHERE status IN ('pending','processing','held','expired') ORDER BY invoice_id DESC LIMIT 20").all();
@@ -3026,7 +3057,12 @@ async function scheduled(
   if (controller.cron === '* * * * *') {
     if(new Date(controller.scheduledTime).getUTCMinutes()%4===3){const {recoverInvoiceReceipt}=await import('./lib/db');if(await recoverInvoiceReceipt(env))return;}
     const hourBoundary = new Date(controller.scheduledTime).getUTCMinutes() === 0;
-    if(new Date(controller.scheduledTime).getUTCMinutes()%2===1){const {resumeAdminCampaign}=await import('./lib/campaigns');if(await resumeAdminCampaign(env))return;}
+    if(new Date(controller.scheduledTime).getUTCMinutes()%2===1){
+      const {resumeAdminCampaign}=await import('./lib/campaigns');const {resumeBroadcast}=await import('./lib/broadcasts');
+      const bulkFirst=new Date(controller.scheduledTime).getUTCMinutes()%8===1;
+      if(bulkFirst){if(await resumeBroadcast(env))return;if(await resumeAdminCampaign(env))return;}
+      else{if(await resumeAdminCampaign(env))return;if(await resumeBroadcast(env))return;}
+    }
 
     ctx.waitUntil((hourBoundary ? processFallbackQueue(env, true) : drainFallbackQueue(env)).catch(() => console.error('fallback cron failed')));
     if (!hourBoundary) return;

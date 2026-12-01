@@ -1,3 +1,5 @@
+> **نسخهٔ جاری v10 و پیام همگانی:** [BROADCASTS-FA.md](BROADCASTS-FA.md). این سند شرح اصلاحات تحویل تاریخی v9 است؛ فایل کامل جاری اکنون v10 است.
+
 # v9 — اصلاح پنج باگ ارسال، پاداش و OTP
 
 Build قابل بررسی در `/api/health`: **`delivery-reliability-v9`**

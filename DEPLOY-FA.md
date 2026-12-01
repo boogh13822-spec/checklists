@@ -1,4 +1,4 @@
-> **راهنمای جاری v9:** [DELIVERY-RELIABILITY-FA.md](DELIVERY-RELIABILITY-FA.md). برای سایت موجود، دریافت بکاپ خصوصی و ارتقای مرورگری `/admin/system` توصیه می‌شود؛ setup فقط نصب تازه است.
+> **راهنمای جاری v10:** [BROADCASTS-FA.md](BROADCASTS-FA.md). برای سایت موجود، دریافت بکاپ خصوصی و ارتقای مرورگری `/admin/system` توصیه می‌شود؛ setup فقط نصب تازه است.
 
 # راهنمای اعمال تغییرات روی سایت واقعی
 

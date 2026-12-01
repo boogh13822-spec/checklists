@@ -114,5 +114,8 @@ try {
   await test('v9 standalone additive migration is repeat-safe and never backfills old messages',async()=>{
     reset();db.exec('DROP TABLE invoice_receipts; DROP TABLE campaign_issues');const migration=await readFile('migrations/0009_delivery_reliability.sql','utf8');db.exec(migration);db.exec(migration);assert.equal((await m.schemaStatus(env.DB,true)).ready,true);assert.equal(db.prepare('SELECT COUNT(*) n FROM invoice_receipts').get().n,0);
   });
+  await test('v9-to-v10 additive upgrade preserves all identities and does not create old broadcast jobs',async()=>{
+    reset();db.exec('DROP TABLE broadcasts; DROP INDEX idx_fallback_broadcast; ALTER TABLE fallback_jobs DROP COLUMN broadcast_id');const before=clone(db.prepare('SELECT * FROM users ORDER BY id').all());const cookie=await login();const {receipt}=await snapshot(cookie);await upgrade(cookie,receipt);assert.deepEqual(clone(db.prepare('SELECT * FROM users ORDER BY id').all()),before);assert.equal(db.prepare('SELECT COUNT(*) n FROM broadcasts').get().n,0);assert((await m.schemaStatus(env.DB,true)).ready);
+  });
   console.log(`\n${passed}/${passed} schema/recovery regressions passed.`);
 }finally{await rm(dir,{recursive:true,force:true});}

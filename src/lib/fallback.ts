@@ -11,6 +11,7 @@ export type ChannelConfig = { channel: FallbackChannel; chatId: string; token: s
 export type FallbackConfig = { deliveryMode?: 'admin' | 'sms'; enabled: boolean; channels: ChannelConfig[]; notifyErrors?: boolean; notifyEnabled?: boolean; notifyInvoices?: boolean; notifyActions?: boolean; configured?: true };
 export type FallbackPayload = { phone: string; message: string; requestedAt: string; userId: number | null; title?: string; reason?: string; handoffRef?: string };
 export type FallbackJob = {
+  broadcast_id?: string|null; broadcast_status?:string|null;
   handoff_key?: string | null; manual_sent_at?: string | null; manual_sent_by?: number | null;
   id: string; channel: FallbackChannel; chat_id: string; user_id: number | null;
   type: string; payload: string; reason: string; status: string; attempts: number;
@@ -107,6 +108,8 @@ export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<
         OR (reason='event' AND type!='report_error' AND (?=0 OR (type='report_invoice' AND ?=0) OR (type='report_action' AND ?=0)))
         OR (type='report_error' AND ?=0) OR (reason='admin_handoff' AND ?!='admin'))`)
       .bind(JSON.stringify(channels), input.enabled ? 1 : 0, notifyEnabled ? 1 : 0, notifyInvoices ? 1 : 0, notifyActions ? 1 : 0, notifyErrors ? 1 : 0,deliveryMode),
+    env.DB.prepare("UPDATE broadcasts SET status='cancelled',owner=NULL,error='CONFIG_CHANGED',updated_at=datetime('now') WHERE status IN ('running','paused') AND (?!='admin' OR destinations!=?)").bind(deliveryMode,JSON.stringify(channels.map(x=>({channel:x.channel,chatId:x.chatId})).sort((a,b)=>a.channel.localeCompare(b.channel)))),
+    env.DB.prepare("UPDATE fallback_jobs SET status='skipped',error='BROADCAST_CANCELLED: تغییر مسیر',completed_at=datetime('now') WHERE status='pending' AND broadcast_id IN (SELECT id FROM broadcasts WHERE status='cancelled')"),
     env.DB.prepare("UPDATE invoice_receipts SET status='cancelled',owner=NULL,error='MODE_CHANGED' WHERE status IN ('pending','held','processing') AND ?!='admin'").bind(deliveryMode),
   ]);
 }
@@ -127,7 +130,7 @@ export function smsPanelActive(env: Bindings, settings: AppSettings): boolean {
   return !!(key || settings.sms_api_key).trim() && (settings.sms_provider !== 'smsir' || !!(env.SMS_SENDER || settings.sms_sender).trim());
 }
 
-export async function enqueueFallback(env: Bindings, params: { phone: string; message: string; userId: number | null; type: string; expiresAt?: number; eventKey?: string; title?: string; receiptGuard?: {invoiceId:number;owner:string} },
+export async function enqueueFallback(env: Bindings, params: { phone: string; message: string; userId: number | null; type: string; expiresAt?: number; eventKey?: string; title?: string; receiptGuard?: {invoiceId:number;owner:string}; broadcastGuard?: {id:string;owner:string} },
   reason: 'inactive' | 'primary_failed' | 'test' | 'event' | 'manual' | 'admin_handoff', testChannel?: FallbackChannel): Promise<string[]> {
   const config = await loadFallbackConfig(env);
   if (reason==='admin_handoff' ? config.deliveryMode!=='admin' : params.type === 'report_error' ? config.notifyErrors === false : reason === 'event' ? (!config.notifyEnabled || (params.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && reason !== 'test' && reason !== 'manual')) return [];
@@ -146,14 +149,14 @@ export async function enqueueFallback(env: Bindings, params: { phone: string; me
     if (!validChatId(c.chatId) || !validBotToken(await channelToken(env, c))) throw new Error('تنظیمات مقصد کامل نیست.');
     const id = params.eventKey ? 'event-' + await sha256Hex(params.eventKey + ':' + c.channel + ':' + c.chatId) : crypto.randomUUID();
     const payload = await seal(env, { phone, message: params.message, requestedAt: new Date(now).toISOString(), userId: params.userId, title: params.title, reason, handoffRef: handoffKey?.slice(-12) }, `job:${id}`);
-    rows.push('SELECT ? AS id,? AS channel,? AS chat_id,? AS user_id,? AS type,? AS payload,? AS reason,? AS next_at,? AS expires_at,? AS handoff_key');
-    bindings.push(id, c.channel, c.chatId, params.userId, params.type, payload, reason, now, Math.min(now + (params.type === 'otp' ? 110_000 : 86_400_000), params.expiresAt ?? Infinity),handoffKey);
+    rows.push('SELECT ? AS id,? AS channel,? AS chat_id,? AS user_id,? AS type,? AS payload,? AS reason,? AS next_at,? AS expires_at,? AS handoff_key,? AS broadcast_id');
+    bindings.push(id, c.channel, c.chatId, params.userId, params.type, payload, reason, now, Math.min(now + (params.type === 'otp' ? 110_000 : params.broadcastGuard ? 7*86_400_000 : 86_400_000), params.expiresAt ?? Infinity),handoffKey,params.broadcastGuard?.id??null);
     ids.push(id);
   }
   // One SQL statement admits all selected channels or none, even under concurrency.
-  const insert = env.DB.prepare(`INSERT OR IGNORE INTO fallback_jobs(id,channel,chat_id,user_id,type,payload,reason,next_at,expires_at,handoff_key)
-    SELECT * FROM (${rows.join(' UNION ALL ')}) WHERE (SELECT COUNT(*) FROM fallback_jobs WHERE status IN ('pending','processing')) <= ? ${reason==='admin_handoff'?"AND COALESCE(json_extract((SELECT value FROM settings WHERE key=?),'$.deliveryMode'),'sms')='admin'":''} ${params.receiptGuard?"AND EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=? AND status='processing' AND owner=?)":''}`)
-    .bind(...bindings, 1000 - ids.length,...(reason==='admin_handoff'?['sms_fallback_config']:[]),...(params.receiptGuard?[params.receiptGuard.invoiceId,params.receiptGuard.owner]:[]));
+  const insert = env.DB.prepare(`INSERT OR IGNORE INTO fallback_jobs(id,channel,chat_id,user_id,type,payload,reason,next_at,expires_at,handoff_key,broadcast_id)
+    SELECT * FROM (${rows.join(' UNION ALL ')}) WHERE (SELECT COUNT(*) FROM fallback_jobs WHERE status IN ('pending','processing')) <= ? ${reason==='admin_handoff'?"AND COALESCE(json_extract((SELECT value FROM settings WHERE key=?),'$.deliveryMode'),'sms')='admin'":''} ${params.receiptGuard?"AND EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=? AND status='processing' AND owner=?)":''} ${params.broadcastGuard?"AND EXISTS(SELECT 1 FROM broadcasts WHERE id=? AND owner=? AND status='running' AND expires_at>?) AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer' AND is_active=1 AND sms_opt_in=1)":''}`)
+    .bind(...bindings, (params.broadcastGuard?200:1000) - ids.length,...(reason==='admin_handoff'?['sms_fallback_config']:[]),...(params.receiptGuard?[params.receiptGuard.invoiceId,params.receiptGuard.owner]:[]),...(params.broadcastGuard?[params.broadcastGuard.id,params.broadcastGuard.owner,now,params.userId]:[]));
   const inserted = params.type === 'otp' && params.userId !== null
     ? (await env.DB.batch([
       env.DB.prepare(`UPDATE fallback_jobs SET status='skipped',error='SUPERSEDED: کد جدید درخواست شد.',payload='',completed_at=datetime('now')
@@ -185,7 +188,7 @@ export function formatFallbackMessage(p: FallbackPayload, type: string): string 
     'شماره را کپی کنید و فقط متن زیرِ «پیام مشتری» را برای او بفرستید. رسیدن به ادمین به معنی ارسال به مشتری نیست.',
     p.reason === 'primary_failed' ? '⚠️ ارسال اصلی پیامک ناموفق بود؛ رسیدن این پیام به ادمین، تحویل پیامک به مشتری نیست.' : '',
     p.handoffRef ? `پیگیری کار (در هر دو پیام‌رسان یکسان): ${p.handoffRef}` : '', `شماره مشترک:\n${p.phone}`, `زمان درخواست: ${formatJalaliDateTime(p.requestedAt)}`,
-    `نوع: ${{welcome:'خوش‌آمد',invoice:'رسید خرید',birthday:'تولد',churn:'یادآوری حضور',weather:'آب‌وهوا',referral:'معرفی',otp:'کد ورود',redeem:'تبدیل امتیاز',admin:'تست اتصال'}[type] || type}`, p.userId !== null ? `شناسه کاربر: ${p.userId}` : '',
+    `نوع: ${{welcome:'خوش‌آمد',invoice:'رسید خرید',birthday:'تولد',churn:'یادآوری حضور',weather:'آب‌وهوا',referral:'معرفی',otp:'کد ورود',redeem:'تبدیل امتیاز',admin:'تست اتصال',broadcast:'پیام همگانی'}[type] || type}`, p.userId !== null ? `شناسه کاربر: ${p.userId}` : '',
     type === 'otp' ? '⚠️ کد ورود محرمانه است؛ حداکثر تا ۲ دقیقه پس از درخواست معتبر است. در کانال عمومی نفرستید.' : '',
     `──── پیام مشتری ────\n${p.message}\n──── پایان متن مشتری ────`].filter(Boolean).join('\n\n');
 }
@@ -214,7 +217,7 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
     await env.DB.prepare(`UPDATE fallback_jobs SET status='expired',error='EXPIRED: مهلت ارسال تمام شد.',payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
       WHERE status='pending' AND expires_at<=?`).bind(now).run();
     const job = await env.DB.prepare(`UPDATE fallback_jobs SET status='processing',locked_at=?,attempts=attempts+1
-      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN reason='test' THEN 1 WHEN type='report_error' THEN 2 WHEN reason='event' THEN 4 ELSE 3 END,next_at,rowid LIMIT 1)
+      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN reason='test' THEN 1 WHEN type='report_error' THEN 2 WHEN broadcast_id IS NOT NULL THEN 5 WHEN reason='event' THEN 4 ELSE 3 END,next_at,rowid LIMIT 1)
       AND status='pending' RETURNING *`).bind(now, now, now).first<FallbackJob>();
     if (!job) return false;
     let status = 'failed', error: string | null = null, providerId: string | null = null;
@@ -223,7 +226,11 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
       const channel = config.channels.find(c => c.channel === job.channel && c.chatId === job.chat_id);
       const { loadSettings } = await import('./settings');
       const settings = job.reason === 'inactive' ? await loadSettings(env, true) : null;
-      if (!channel || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
+      const bulk=job.broadcast_id?await env.DB.prepare('SELECT status FROM broadcasts WHERE id=?').bind(job.broadcast_id).first<{status:string}>():null;
+      const recipient=job.broadcast_id&&job.user_id?await env.DB.prepare("SELECT is_active,sms_opt_in FROM users WHERE id=? AND role='customer'").bind(job.user_id).first<{is_active:number;sms_opt_in:number}>():null;
+      if(job.broadcast_id&&(!bulk||['cancelled','expired'].includes(bulk.status)||!recipient?.is_active||!recipient.sms_opt_in)){
+        status='skipped';error='BROADCAST_CANCELLED_OR_OPT_OUT: پیام همگانی لغو یا رضایت مشتری تغییر کرده است.';
+      }else if (!channel || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
         status = 'skipped'; error = 'CONFIG_CHANGED: مسیر جایگزین خاموش یا مقصد/پنل اصلی تغییر کرده است.';
       } else if (job.expires_at <= Date.now() + 12_000) {
         status = 'expired'; error = 'EXPIRED';
@@ -271,10 +278,11 @@ export async function fallbackHistory(env: Bindings, page = 1, status = '', chan
   const where: string[] = ['1=1']; const binds: (string|number)[] = [];
   if (['pending','processing','sent','failed','skipped','expired'].includes(status)) { where.push('status=?'); binds.push(status); }
   if (['telegram','bale'].includes(channel)) { where.push('channel=?'); binds.push(channel); }
-  if(handoff==='todo'){where.push("handoff_key IS NOT NULL AND manual_sent_at IS NULL AND expires_at>? AND status NOT IN ('expired','skipped')");binds.push(Date.now());}
+  const liveBulk="NOT EXISTS(SELECT 1 FROM broadcasts b WHERE b.id=fallback_jobs.broadcast_id AND b.status IN ('cancelled','expired'))";
+  if(handoff==='todo'){where.push(liveBulk);where.push("handoff_key IS NOT NULL AND manual_sent_at IS NULL AND expires_at>? AND status NOT IN ('expired','skipped')");binds.push(Date.now());}
   if(handoff==='done')where.push('manual_sent_at IS NOT NULL');
   const filter = where.join(' AND ');
-  const { results } = await env.DB.prepare(`SELECT * FROM fallback_jobs WHERE ${filter} ORDER BY created_at DESC,id DESC LIMIT 30 OFFSET ?`)
+  const { results } = await env.DB.prepare(`SELECT fallback_jobs.*,(SELECT status FROM broadcasts b WHERE b.id=fallback_jobs.broadcast_id) AS broadcast_status FROM fallback_jobs WHERE ${filter} ORDER BY created_at DESC,id DESC LIMIT 30 OFFSET ?`)
     .bind(...binds, (page - 1) * 30).all<FallbackJob>();
   const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fallback_jobs WHERE ${filter}`).bind(...binds).first<{ n: number }>();
   const items = await Promise.all((results ?? []).map(async job => {
@@ -287,7 +295,7 @@ export async function fallbackHistory(env: Bindings, page = 1, status = '', chan
   }));
   const { results: counts } = await env.DB.prepare('SELECT status,COUNT(*) AS n FROM fallback_jobs GROUP BY status').all<{ status: string; n: number }>();
   const stats = Object.fromEntries((counts ?? []).map(c => [c.status, c.n]));
-  const manual=await env.DB.prepare("SELECT COUNT(DISTINCT handoff_key) AS n FROM fallback_jobs WHERE handoff_key IS NOT NULL AND manual_sent_at IS NULL AND expires_at>? AND status NOT IN ('expired','skipped')").bind(Date.now()).first<{n:number}>();
+  const manual=await env.DB.prepare("SELECT COUNT(DISTINCT handoff_key) AS n FROM fallback_jobs WHERE handoff_key IS NOT NULL AND manual_sent_at IS NULL AND expires_at>? AND status NOT IN ('expired','skipped') AND "+liveBulk).bind(Date.now()).first<{n:number}>();
   return { items, total: count?.n ?? 0, page, stats, manualTodo:manual?.n ?? 0 };
 }
 
@@ -307,6 +315,10 @@ export async function retryFallbackJob(env: Bindings, id: string, confirmDuplica
   if (job.status !== 'failed' || job.expires_at <= Date.now() + 12_000) throw new Error('NOT_RETRYABLE');
   const certain = /^(INVALID_TOKEN|INVALID_CHAT|FORBIDDEN|CONFIG_OR_KEY_ERROR|RATE_LIMITED):/.test(job.error ?? '');
   if (!certain && !confirmDuplicateRisk) throw new Error('CONFIRM_DUPLICATE_RISK');
+  if(job.broadcast_id){
+    const allowed=await env.DB.prepare(`SELECT b.id FROM broadcasts b JOIN users u ON u.id=? WHERE b.id=? AND b.status NOT IN ('cancelled','expired') AND b.expires_at>? AND u.role='customer' AND u.is_active=1 AND u.sms_opt_in=1`).bind(job.user_id,job.broadcast_id,Date.now()).first();
+    if(!allowed)throw Error('CONFIG_CHANGED');
+  }
   const config = await loadFallbackConfig(env);
   const channel = config.channels.find(c => c.channel === job.channel && c.chatId === job.chat_id);
   if (!channel || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')))

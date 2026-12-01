@@ -6,12 +6,23 @@ export const fallbackPanel = `
 <section id="fallback" class="glass rounded-3xl p-4 sm:p-5 scroll-mt-24 space-y-4">
   <div><h2 class="font-bold text-base">میز پیام‌های مشتری</h2>
     <p class="hint">۱. دریافت در بله/تلگرام  ←  ۲. کپی متن و شماره  ←  ۳. ارسال دستی و ثبت انجام کار</p></div>
+  <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">پیام همگانی به همهٔ مشتریان</summary><div class="space-y-3 mt-3">
+    <p class="hint">همهٔ مشتریان فعالِ موافق دریافت پیام، بدون شرط آخرین خرید. شماره‌های نامعتبر و حساب‌های غیرفعال کنار گذاشته می‌شوند. روش این بخش فقط بله/تلگرام ادمین است؛ پیامک خودکار و هزینهٔ sms.ir ندارد.</p>
+    <p id="bulk-audience" class="hint" role="status">در حال بررسی مخاطبان…</p>
+    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">متن کامل برای مشتری (عیناً و بدون جای‌گذاری متغیر)</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="دوست عزیز، این هفته منتظر دیدارت هستیم ☕"></textarea><p id="bulk-count" class="hint">۰ / ۱۵۰۰</p>
+    <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> مخاطبان، تمام مشتریان فعالِ موافق دریافت پیام هستند.</label>
+    <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> می‌دانم پیام برای ادمین آماده می‌شود و خودم باید برای مشتری بفرستم.</label></fieldset>
+    <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">شروع / پیگیری همان درخواست</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">کنارگذاشتن پیگیری مرورگر</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">تازه‌سازی وضعیت همگانی</button></div>
+    <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
+    <p class="hint">مهلت پیام همگانی ۷ روز است؛ مشتریانِ بعد از شروع وارد آن نمی‌شوند. آماده‌سازی کامل، تأیید تحویل نیست. Cron دقیقه‌ای باید فعال باشد. روی مرورگر مشترک متن حساس ننویسید؛ درخواست تعیین‌تکلیف‌نشده تا پاسخ در نشست همین مرورگر نگه‌داری می‌شود.</p>
+    <div id="bulk-list" class="space-y-2"></div>
+  </div></details>
   <p id="fallback-state" class="rounded-xl bg-white/5 p-3 text-xs leading-6" role="status">در حال دریافت تنظیمات…</p>
     <div class="border-t border-white/10 pt-4 space-y-3">
     <div class="flex flex-wrap gap-3 items-center justify-between"><h3 class="font-bold text-sm">کارهای ارسال دستی</h3>
       <button id="fallback-refresh" type="button" class="btn btn-ghost btn-sm">تازه‌سازی</button></div>
     <label class="label" for="fallback-handoff">نمایش کارها</label><select id="fallback-handoff" class="field"><option value="">همهٔ پیام‌ها و گزارش‌ها</option><option value="todo">نیازمند ارسال دستی به مشتری</option><option value="done">ارسال دستی ثبت‌شده توسط مدیر</option></select>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">آماده‌سازی کمپین‌های خودکار</summary><div id="campaign-progress" class="hint" role="status"></div></details>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">آماده‌سازی کمپین‌های خودکار</summary><p class="hint">در حالت پیشنهادی ادمین، آب‌وهوا برای همهٔ مشتریان فعالِ موافق دریافت پیام است؛ تولد و یادآوری شرایط مخصوص خودشان را دارند. ادامه مرحله‌ای است و سقف کلی سه یا شش نفر ندارد. برای این پوشش، حالت فقط ادمین را ذخیره کنید؛ حالت قدیمی SMS مسیر محدود قبلی است.</p><div id="campaign-progress" class="hint" role="status"></div><div class="flex gap-2 mt-2"><select id="campaign-job" class="field"><option value="weather">آب‌وهوا</option><option value="birthday">تولد</option><option value="churn">یادآوری</option></select><button id="campaign-continue" type="button" class="btn btn-ghost btn-sm">بررسی ادامهٔ یک مرحله</button></div></details>
     <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">رسیدهای خرید در انتظار آماده‌سازی</summary><p class="hint">این وضعیت، تحویل به مشتری نیست. بازیابی فقط رسیدهای جدیدِ حالت ادمین را آماده می‌کند، نه پیامک یا OTP.</p><div id="receipt-progress" class="hint" role="status"></div><button id="receipt-recover" type="button" class="btn btn-ghost btn-sm">بررسی دوبارهٔ یک رسید</button></details>
     <div id="fallback-stats" class="text-xs text-cream/60" aria-live="polite"></div>
     <p class="hint">ارسال موفق یعنی تأیید API پیام‌رسان؛ خواندن پیام توسط ادمین یا رسیدن پیامک به مشتری را تأیید نمی‌کند.</p>
@@ -130,6 +141,48 @@ export const fallbackScripts = String.raw`
     if(lastConfig&&lastConfig.channels.some(function(c){return !data.channels.some(function(n){return n.channel===c.channel;});})&&!window.confirm('حذف مقصد، پیام‌های معلق آن را لغو می‌کند. ادامه می‌دهید؟'))throw new Error('حذف مقصد لغو شد.');
     await api('/api/admin/fallback',{method:'PUT',body:data});await loadConfig();
   }
+  var bulkSnapshot=null,bulkBusy=false,bulkItems=[];
+  try{var savedBulk=sessionStorage.getItem('cc-broadcast-pending');if(savedBulk)bulkSnapshot=JSON.parse(savedBulk);}catch{}
+  if(bulkSnapshot){el('bulk-text').value=bulkSnapshot.message;el('bulk-audience-confirm').checked=true;el('bulk-admin-confirm').checked=true;el('bulk-fields').disabled=true;el('bulk-result').textContent='درخواست تعیین‌تکلیف‌نشده محفوظ است؛ همان درخواست را پیگیری کنید، پیام تازه نسازید.';}
+  var bulkLabels={running:'در حال آماده‌سازی',paused:'موقتاً متوقف؛ بررسی اتصال/ظرفیت لازم است',done:'آماده‌سازی کامل؛ ارسال دستی با مدیر',cancelled:'لغوشده',expired:'منقضی'};
+  async function broadcasts(){try{
+    var data=await api('/api/admin/broadcasts');bulkItems=data.items;
+    el('bulk-audience').textContent='مشتریان ثبت‌شده: '+fa(data.audience.customers)+' | فعال و موافق دریافت پیام: '+fa(data.audience.eligible)+' (برآورد پیش از بررسی شماره). محدودیت مراجعهٔ ۳۰روزه نداریم.';
+    var box=el('bulk-list');box.textContent='';
+    data.items.forEach(function(item){
+      var card=document.createElement('article');card.className='rounded-xl border border-white/10 p-3 space-y-2';
+      var title=document.createElement('p');title.className='text-xs font-bold';title.textContent=bulkLabels[item.status]||item.status;card.appendChild(title);
+      var details=document.createElement('p');details.className='hint';details.textContent='شروع: '+faDate(item.created_at)+' | برآورد مخاطب هنگام شروع: '+fa(item.audience)+' | آماده برای ادمین: '+fa(item.queued)+' | کنارگذاشته‌شده در پیمایش: '+fa(item.skipped)+' | مهلت: '+new Date(item.expires_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})+(item.error?' | '+item.error:'');card.appendChild(details);
+      var delivery=document.createElement('p');delivery.className='hint';var d=item.delivery||{};delivery.textContent='نسخه‌های پیام‌رسان — منتظر: '+fa((d.pending||0)+(d.processing||0))+' | تأیید API ادمین: '+fa(d.sent)+' | ناموفق: '+fa(d.failed)+' | لغو/انقضا: '+fa((d.skipped||0)+(d.expired||0));card.appendChild(delivery);
+      var ref=document.createElement('p');ref.className='hint break-all';ref.dir='ltr';ref.textContent=item.id;card.appendChild(ref);
+      if(['running','paused'].includes(item.status)){var next=document.createElement('button');next.className='btn btn-ghost btn-sm';next.textContent='بررسی ادامهٔ یک مرحله';next.dataset.bulkNext=item.id;card.appendChild(next);}
+      if(!['cancelled','expired'].includes(item.status)){var stop=document.createElement('button');stop.className='btn btn-ghost btn-sm';stop.textContent='توقف و لغو پیام‌های منتظر';stop.dataset.bulkStop=item.id;card.appendChild(stop);}
+      box.appendChild(card);
+    });
+    if(!data.items.length)box.textContent='هنوز پیام همگانی ساخته نشده است.';
+  }catch{el('bulk-audience').textContent='فهرست پیام‌های همگانی دریافت نشد؛ تازه‌سازی کنید.';}}
+  el('bulk-text').addEventListener('input',function(){el('bulk-count').textContent=fa(this.value.length)+' / ۱۵۰۰';});
+  el('bulk-start').addEventListener('click',async function(){
+    if(bulkBusy)return;
+    if(!bulkSnapshot){
+      var text=el('bulk-text').value.trim();if(!text||text.length>1500||!el('bulk-audience-confirm').checked||!el('bulk-admin-confirm').checked){el('bulk-result').textContent='متن و هر دو تأیید لازم است.';return;}
+      if(!await confirmAction({title:'پیام برای همهٔ مشتریان واجد شرایط',message:'این متن برای هر مشتری فعالِ موافق دریافت پیام، جداگانه در بله/تلگرام شما آماده می‌شود؛ ارسال نهایی با شماست. تا هفت روز معتبر است. شروع شود؟',confirmText:'تأیید و شروع'}))return;
+      bulkSnapshot={requestId:'bulk-'+crypto.randomUUID(),message:text,confirmAudience:true,confirmAdminOnly:true};
+      try{sessionStorage.setItem('cc-broadcast-pending',JSON.stringify(bulkSnapshot));}catch{el('bulk-result').textContent='ذخیرهٔ پیگیری در مرورگر ممکن نشد؛ تا تعیین نتیجه صفحه را نبندید.';}
+    }
+    bulkBusy=true;el('bulk-fields').disabled=true;setLoading(this,true);
+    try{var r=await api('/api/admin/broadcasts',{method:'POST',body:bulkSnapshot});bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-text').value='';el('bulk-count').textContent='۰ / ۱۵۰۰';el('bulk-audience-confirm').checked=false;el('bulk-admin-confirm').checked=false;el('bulk-result').textContent='درخواست '+r.id+' ثبت شد؛ آماده‌سازی مرحله‌ای است، نه تحویل به مشتری. Cron ادامه می‌دهد؛ وضعیت را تازه‌سازی کنید.';await broadcasts();}
+    catch(e){el('bulk-result').textContent=e.message+' — همان درخواست محفوظ است؛ دوباره همان دکمه را بزنید.';report(e);}
+    finally{bulkBusy=false;el('bulk-fields').disabled=!!bulkSnapshot;setLoading(this,false);}
+  });
+  el('bulk-reset').addEventListener('click',async function(){if(bulkBusy)return;if(bulkSnapshot&&!await confirmAction({title:'کنارگذاشتن پیگیری',message:'ممکن است درخواست قبلی ثبت شده باشد. ابتدا فهرست را بررسی کنید؛ ساخت درخواست تازه می‌تواند پیام را تکراری کند. فقط پیگیری مرورگر کنار گذاشته شود؟',confirmText:'پذیرش خطر تکرار'}))return;bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-fields').disabled=false;el('bulk-result').textContent='پیگیری مرورگر کنار گذاشته شد؛ کمپین ثبت‌شده لغو نشده است.';});
+  el('bulk-refresh').addEventListener('click',broadcasts);
+  el('bulk-list').addEventListener('click',async function(e){var button=e.target.closest('[data-bulk-next],[data-bulk-stop]');if(!button)return;var stop=!!button.dataset.bulkStop,id=button.dataset.bulkStop||button.dataset.bulkNext;
+    if(stop&&!await confirmAction({title:'توقف پیام همگانی',message:'ادامه و پیام‌های منتظر لغو شوند؟ پیام تحویل‌شده یا در حال ارسال قابل پس‌گرفتن نیست. این کار قابل برگشت نیست.',confirmText:'توقف قطعی'}))return;
+    setLoading(button,true);try{var r=await api('/api/admin/broadcasts/'+encodeURIComponent(id)+'/'+(stop?'stop':'continue'),{method:'POST',body:{confirm:true}});toast(stop?'توقف ثبت شد.':r.checked?'یک مرحله بررسی شد.':'هنوز مهلت تلاش بعدی نرسیده یا کاری باقی نیست.','success');await broadcasts();await history();}catch(err){report(err);}finally{setLoading(button,false);}
+  });
+  el('campaign-continue').addEventListener('click',async function(){setLoading(this,true);try{var r=await api('/api/admin/campaigns/'+el('campaign-job').value+'/continue',{method:'POST',body:{}});toast(r.checked?'یک مرحله بررسی شد.':'کمپین آمادهٔ ادامه وجود ندارد؛ ابتدا آن را از بخش جاب‌ها شروع کنید یا زمان تلاش بعدی را صبر کنید.','success');await campaigns();await history();}catch(e){report(e);}finally{setLoading(this,false);}});
+  broadcasts();
   async function receipts(){try{var data=await api('/api/admin/receipts');var labels={pending:'نیازمند آماده‌سازی',processing:'در حال بررسی',held:'منتظر تکمیل اصلاح',queued:'آمادهٔ صف ادمین',cancelled:'لغوشده',expired:'منقضی'};el('receipt-progress').textContent=data.counts.map(function(r){return(labels[r.status]||r.status)+': '+fa(r.n);}).join(' | ')+(data.items.length?' — '+data.items.map(function(r){return 'فاکتور #'+fa(r.invoice_id)+' '+(labels[r.status]||r.status)+(r.error?' ('+r.error+')':'');}).join('، '):'');}catch{el('receipt-progress').textContent='وضعیت رسیدها دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
   el('receipt-recover').addEventListener('click',async function(){setLoading(this,true);try{var r=await api('/api/admin/receipts/recover',{method:'POST',body:{}});toast(r.checked?'یک رسید بررسی شد؛ وضعیت را بخوانید.':'رسید آمادهٔ بررسی وجود ندارد.','success');await receipts();await history();}catch(e){report(e);}finally{setLoading(this,false);}});
   async function campaigns(){try{var data=await api('/api/admin/campaigns');el('campaign-progress').textContent=data.items.length?data.items.map(function(row){return({birthday:'تولد',churn:'یادآوری دیدار',weather:'آب‌وهوا'}[row.job]||row.job)+' · '+({running:'در حال آماده‌سازی',paused:'متوقف؛ نیازمند بررسی',done:'آماده‌سازی کامل',expired:'مهلت روز تمام شد'}[row.status]||row.status)+' · '+fa(row.queued)+' پیام آماده · '+fa(row.issues)+' مشتری نیازمند اصلاح'+(row.error?' — '+row.error:'');}).join(' | ')+(data.issues&&data.issues.length?' — خطاهای اخیر: '+data.issues.map(function(e){return 'مشتری #'+fa(e.user_id)+' ('+e.code+')';}).join('، '):''):'هنوز کمپینی در حالت ادمین شروع نشده است.';}catch{el('campaign-progress').textContent='وضعیت کمپین دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
@@ -144,12 +197,12 @@ export const fallbackScripts = String.raw`
       var stats=data.stats||{};
       el('fallback-stats').textContent='نیازمند اقدام دستی: '+fa(data.manualTodo)+' | در صف ادمین: '+fa((stats.pending||0)+(stats.processing||0))+' | ارسال موفق: '+fa(stats.sent)+' | ناموفق: '+fa(stats.failed);
       var labels={pending:'در صف',processing:'در حال ارسال',sent:'ارسال موفق به مقصد',failed:'ناموفق',skipped:'لغوشده',expired:'مهلت تمام شده'};
-      var types={manual:'پیام دستی مدیر',report_error:'هشدار خطای ارسال',report_invoice:'گزارش فاکتور',report_action:'گزارش عملیات',invoice:'پیامک رسید خرید',otp:'کد ورود محرمانه',admin:'تست اتصال',welcome:'خوش‌آمد',birthday:'تولد',churn:'یادآوری حضور',weather:'آب‌وهوا',redeem:'تبدیل امتیاز',referral:'معرفی'};
+      var types={broadcast:'پیام همگانی',manual:'پیام دستی مدیر',report_error:'هشدار خطای ارسال',report_invoice:'گزارش فاکتور',report_action:'گزارش عملیات',invoice:'پیامک رسید خرید',otp:'کد ورود محرمانه',admin:'تست اتصال',welcome:'خوش‌آمد',birthday:'تولد',churn:'یادآوری حضور',weather:'آب‌وهوا',redeem:'تبدیل امتیاز',referral:'معرفی'};
       lastHistoryItems=data.items;
       if(manualIds.length){var tracked=data.items.filter(function(job){return manualIds.indexOf(job.id)>=0;});if(tracked.length)el('fb-manual-result').textContent=tracked.map(function(job){return(job.channel==='telegram'?'تلگرام':'بله')+': '+(labels[job.status]||job.status)+(job.provider_id?' — شناسهٔ پیام '+job.provider_id:'')+(job.error?' — '+job.error:'');}).join('\n');}
       el('fallback-history').innerHTML=data.items.length?data.items.map(function(j){
         var phone=j.content&&j.content.phone||'',text=j.content&&j.content.message||'';
-        var retry=j.status==='failed'&&j.type!=='otp'&&j.expires_at>Date.now()+12000;
+        var retry=!['cancelled','expired'].includes(j.broadcast_status)&&j.status==='failed'&&j.type!=='otp'&&j.expires_at>Date.now()+12000;
         return '<article class="rounded-2xl border border-white/10 p-3 space-y-2 text-xs">'+
           '<div class="flex flex-wrap justify-between gap-2"><b>'+esc(types[j.type]||'پیام')+' · '+esc(j.channel==='telegram'?'تلگرام':'بله')+'</b><span class="'+(j.status==='failed'?'text-rose-300':j.status==='sent'?'text-emerald-300':'text-amber-200')+'">'+esc(labels[j.status]||j.status)+'</span></div>'+
           '<div class="text-cream/40">'+esc(faDate(j.created_at))+'</div>'+
@@ -157,7 +210,8 @@ export const fallbackScripts = String.raw`
           (j.type==='otp'?'<p class="text-amber-200">متن و شماره کد ورود در تاریخچه نمایش داده نمی‌شود.</p>':text?'<p class="whitespace-pre-wrap break-words">'+esc(text.slice(0,150))+(text.length>150?'…':'')+'</p>':'<p class="hint">محتوا در دسترس نیست؛ کلید رمزنگاری را بررسی کنید.</p>')+
           (j.type!=='otp'&&text?'<button type="button" class="btn btn-ghost btn-sm" data-copy-message="'+esc(j.id)+'">کپی متن کامل برای ارسال دستی</button>':'')+
           (j.expires_at<=Date.now()?'<p class="text-amber-200">مهلت این پیام تمام شده است؛ پیش از ارسال، اعتبار محتوا را بررسی کنید.</p>':'')+
-          (j.manual_sent_at?'<p class="text-emerald-300">✓ ارسال دستی توسط مدیر ثبت شد · '+esc(faDate(j.manual_sent_at))+' (اظهار مدیر، نه رسید تحویل)</p>':phone&&text&&j.type!=='otp'&&!j.type.startsWith('report_')&&j.reason!=='test'?'<button type="button" class="btn btn-primary btn-sm" data-manual-done="'+esc(j.id)+'">به مشتری فرستادم؛ ثبت انجام کار</button>':'')+
+          (j.broadcast_status&&['cancelled','expired'].includes(j.broadcast_status)?'<p class="text-amber-200">این پیام همگانی لغو یا منقضی شده است؛ برای ارسال تازه استفاده نکنید.</p>':'')+
+          (j.manual_sent_at?'<p class="text-emerald-300">✓ ارسال دستی توسط مدیر ثبت شد · '+esc(faDate(j.manual_sent_at))+' (اظهار مدیر، نه رسید تحویل)</p>':!['cancelled','expired'].includes(j.broadcast_status)&&phone&&text&&j.type!=='otp'&&!j.type.startsWith('report_')&&j.reason!=='test'?'<button type="button" class="btn btn-primary btn-sm" data-manual-done="'+esc(j.id)+'">به مشتری فرستادم؛ ثبت انجام کار</button>':'')+
           (j.error?'<p class="text-amber-200 whitespace-pre-wrap break-words">'+esc(j.error)+'</p>':'')+
           '<details><summary class="cursor-pointer text-cream/50">جزئیات'+(text.length>150?' و متن کامل':'')+'</summary><div class="mt-2 space-y-2">'+
           (text.length>150?'<pre class="whitespace-pre-wrap break-words font-sans">'+esc(text)+'</pre>':'')+
@@ -213,11 +267,11 @@ export const fallbackScripts = String.raw`
     setLoading(btn,true,'در حال ثبت…');try{var r=await api('/api/admin/fallback/'+encodeURIComponent(btn.dataset.retryId)+'/retry',{method:'POST',body:{confirmDuplicateRisk:btn.dataset.uncertain==='true'}});toast(r.message,'success');await history();}catch(error){report(error);}finally{setLoading(btn,false);}
   });
   ['fallback-status','fallback-channel','fallback-handoff'].forEach(function(id){el(id).addEventListener('change',function(){page=1;history().catch(report);});});
-  el('fallback-refresh').addEventListener('click',function(){history().catch(report);campaigns();receipts();});
+  el('fallback-refresh').addEventListener('click',function(){history().catch(report);campaigns();receipts();broadcasts();});
   el('fb-prev').addEventListener('click',function(){if(page>1)page--;history().catch(report);});el('fb-next').addEventListener('click',function(){page++;history().catch(report);});
   document.addEventListener('sms-settings-saved',function(){api('/api/admin/fallback').then(state).catch(report);});
   window.addEventListener('pagehide',function(){clearTimeout(timer);});
-  window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue='';}});
+  window.addEventListener('beforeunload',function(e){if(dirty||bulkSnapshot){e.preventDefault();e.returnValue='';}});
   busy=true;lockConfig(true);loadConfig().then(function(){return history();}).catch(function(e){el('fallback-state').textContent='تنظیمات دریافت نشد؛ بازخوانی تنظیمات را بزنید.';report(e);}).finally(function(){busy=false;lockConfig(false);});
   campaigns();receipts();
   history().catch(function(e){report(e);schedule(20000);});
