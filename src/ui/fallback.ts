@@ -1,5 +1,6 @@
 import type { AppSettings } from '../types';
 import { appShell } from './layout';
+import {BROADCAST_VARIABLES} from '../lib/broadcast-template';
 
 /** Same compact panel is reused in Settings and the dedicated history page. */
 export const fallbackPanel = `
@@ -9,10 +10,13 @@ export const fallbackPanel = `
   <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">پیام همگانی به همهٔ مشتریان</summary><div class="space-y-3 mt-3">
     <p class="hint">همهٔ مشتریان فعالِ موافق دریافت پیام، بدون شرط آخرین خرید. شماره‌های نامعتبر و حساب‌های غیرفعال کنار گذاشته می‌شوند. روش این بخش فقط بله/تلگرام ادمین است؛ پیامک خودکار و هزینهٔ sms.ir ندارد.</p>
     <p id="bulk-audience" class="hint" role="status">در حال بررسی مخاطبان…</p>
-    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">متن کامل برای مشتری (عیناً و بدون جای‌گذاری متغیر)</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="دوست عزیز، این هفته منتظر دیدارت هستیم ☕"></textarea><p id="bulk-count" class="hint">۰ / ۱۵۰۰</p>
+    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">متن پیام؛ متغیرها برای هر مشتری جدا جای‌گذاری می‌شوند</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} عزیز، در {cafe} منتظر دیدارت هستیم ☕"></textarea><p id="bulk-count" class="hint">۰ / ۱۵۰۰</p>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">متغیرهای پیام همگانی؛ برای درج کلیک کنید</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map(v=>`<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> · ${v.label}</button>`).join('')}</div><p class="hint mt-2">نمونه: {name} عزیز، موجودی امتیازت در {cafe} برابر {points} است؛ سطح: {tier}. آکولاد تکی و {{name}} هر دو پشتیبانی می‌شوند. متغیر فاکتور یا کوپنِ صادرنشده مثل {amount} یا {coupon} در پیام همگانی معتبر نیست.</p></details>
+    <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">پیش‌نمایش با یک مشتری واقعی</button>
     <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> مخاطبان، تمام مشتریان فعالِ موافق دریافت پیام هستند.</label>
     <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> می‌دانم پیام برای ادمین آماده می‌شود و خودم باید برای مشتری بفرستم.</label></fieldset>
     <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">شروع / پیگیری همان درخواست</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">کنارگذاشتن پیگیری مرورگر</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">تازه‌سازی وضعیت همگانی</button></div>
+    <p id="bulk-preview-note" class="hint">پیش‌نمایش نمونه است؛ مقادیر هر مشتری هنگام آماده‌سازی خوانده می‌شوند. سقف متن نهایی ۲۰۰۰ کاراکتر است.</p><pre id="bulk-preview-text" class="whitespace-pre-wrap break-words text-xs font-sans" role="status" aria-live="polite"></pre>
     <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
     <p class="hint">مهلت پیام همگانی ۷ روز است؛ مشتریانِ بعد از شروع وارد آن نمی‌شوند. آماده‌سازی کامل، تأیید تحویل نیست. Cron دقیقه‌ای باید فعال باشد. روی مرورگر مشترک متن حساس ننویسید؛ درخواست تعیین‌تکلیف‌نشده تا پاسخ در نشست همین مرورگر نگه‌داری می‌شود.</p>
     <div id="bulk-list" class="space-y-2"></div>
@@ -152,7 +156,7 @@ export const fallbackScripts = String.raw`
     data.items.forEach(function(item){
       var card=document.createElement('article');card.className='rounded-xl border border-white/10 p-3 space-y-2';
       var title=document.createElement('p');title.className='text-xs font-bold';title.textContent=bulkLabels[item.status]||item.status;card.appendChild(title);
-      var details=document.createElement('p');details.className='hint';details.textContent='شروع: '+faDate(item.created_at)+' | برآورد مخاطب هنگام شروع: '+fa(item.audience)+' | آماده برای ادمین: '+fa(item.queued)+' | کنارگذاشته‌شده در پیمایش: '+fa(item.skipped)+' | مهلت: '+new Date(item.expires_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})+(item.error?' | '+item.error:'');card.appendChild(details);
+      var details=document.createElement('p');details.className='hint';details.textContent='شروع: '+faDate(item.created_at)+' | برآورد مخاطب هنگام شروع: '+fa(item.audience)+' | آماده برای ادمین: '+fa(item.queued)+' | کنارگذاشته‌شده در پیمایش: '+fa(item.skipped)+' | خطای طول متن نهایی: '+fa(item.template_issues)+' | مهلت: '+new Date(item.expires_at).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})+(item.error?' | '+item.error:'');card.appendChild(details);
       var delivery=document.createElement('p');delivery.className='hint';var d=item.delivery||{};delivery.textContent='نسخه‌های پیام‌رسان — منتظر: '+fa((d.pending||0)+(d.processing||0))+' | تأیید API ادمین: '+fa(d.sent)+' | ناموفق: '+fa(d.failed)+' | لغو/انقضا: '+fa((d.skipped||0)+(d.expired||0));card.appendChild(delivery);
       var ref=document.createElement('p');ref.className='hint break-all';ref.dir='ltr';ref.textContent=item.id;card.appendChild(ref);
       if(['running','paused'].includes(item.status)){var next=document.createElement('button');next.className='btn btn-ghost btn-sm';next.textContent='بررسی ادامهٔ یک مرحله';next.dataset.bulkNext=item.id;card.appendChild(next);}
@@ -161,18 +165,24 @@ export const fallbackScripts = String.raw`
     });
     if(!data.items.length)box.textContent='هنوز پیام همگانی ساخته نشده است.';
   }catch{el('bulk-audience').textContent='فهرست پیام‌های همگانی دریافت نشد؛ تازه‌سازی کنید.';}}
-  el('bulk-text').addEventListener('input',function(){el('bulk-count').textContent=fa(this.value.length)+' / ۱۵۰۰';});
+  var bulkVariableKeys=${JSON.stringify(BROADCAST_VARIABLES.map(v=>v.key))},previewSequence=0;
+  function bulkTemplateValid(text){var bad=false;var remainder=text.replace(/\{\{([^{}]+)\}\}|\{([^{}]+)\}/g,function(_m,a,b){if(bulkVariableKeys.indexOf(String(a||b).trim())<0)bad=true;return '';});return !bad&&!/[{}]/.test(remainder);}
+  el('bulk-text').addEventListener('input',function(){el('bulk-count').textContent=fa(this.value.length)+' / ۱۵۰۰';previewSequence++;el('bulk-preview-text').textContent='متن تغییر کرد؛ پیش‌نمایش را دوباره بگیرید.';});
+  el('bulk-variables').addEventListener('click',function(e){var button=e.target.closest('[data-bulk-var]');if(!button||bulkSnapshot)return;var input=el('bulk-text'),token='{'+button.dataset.bulkVar+'}',start=input.selectionStart,end=input.selectionEnd;if(input.value.length-(end-start)+token.length>1500){toast('متن قالب نباید بیش از ۱۵۰۰ کاراکتر شود.','error');return;}input.setRangeText(token,start,end,'end');input.dispatchEvent(new Event('input'));input.focus();});
+  el('bulk-preview').addEventListener('click',async function(){var text=el('bulk-text').value.trim();if(!text||text.length>1500||!bulkTemplateValid(text)){el('bulk-preview-text').textContent='متن یا متغیر نامعتبر است؛ راهنمای متغیرها را بخوانید.';return;}var seq=++previewSequence;setLoading(this,true);try{var r=await api('/api/admin/broadcasts/preview',{method:'POST',body:{message:text}});if(seq!==previewSequence||text!==el('bulk-text').value.trim())return;el('bulk-preview-note').textContent='نمونه با مشتری #'+fa(r.sampleUserId)+'؛ نه تأیید ارسال. مقادیر مشتریان هنگام آماده‌سازی خوانده می‌شوند.';el('bulk-preview-text').textContent=r.message;}catch(e){if(seq===previewSequence)el('bulk-preview-text').textContent=e.message;}finally{setLoading(this,false);}});
+
   el('bulk-start').addEventListener('click',async function(){
     if(bulkBusy)return;
     if(!bulkSnapshot){
       var text=el('bulk-text').value.trim();if(!text||text.length>1500||!el('bulk-audience-confirm').checked||!el('bulk-admin-confirm').checked){el('bulk-result').textContent='متن و هر دو تأیید لازم است.';return;}
+      if(!bulkTemplateValid(text)){el('bulk-result').textContent='متغیر ناشناخته یا آکولاد ناقص است؛ راهنمای متغیرها را بخوانید.';return;}
       if(!await confirmAction({title:'پیام برای همهٔ مشتریان واجد شرایط',message:'این متن برای هر مشتری فعالِ موافق دریافت پیام، جداگانه در بله/تلگرام شما آماده می‌شود؛ ارسال نهایی با شماست. تا هفت روز معتبر است. شروع شود؟',confirmText:'تأیید و شروع'}))return;
       bulkSnapshot={requestId:'bulk-'+crypto.randomUUID(),message:text,confirmAudience:true,confirmAdminOnly:true};
       try{sessionStorage.setItem('cc-broadcast-pending',JSON.stringify(bulkSnapshot));}catch{el('bulk-result').textContent='ذخیرهٔ پیگیری در مرورگر ممکن نشد؛ تا تعیین نتیجه صفحه را نبندید.';}
     }
     bulkBusy=true;el('bulk-fields').disabled=true;setLoading(this,true);
-    try{var r=await api('/api/admin/broadcasts',{method:'POST',body:bulkSnapshot});bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-text').value='';el('bulk-count').textContent='۰ / ۱۵۰۰';el('bulk-audience-confirm').checked=false;el('bulk-admin-confirm').checked=false;el('bulk-result').textContent='درخواست '+r.id+' ثبت شد؛ آماده‌سازی مرحله‌ای است، نه تحویل به مشتری. Cron ادامه می‌دهد؛ وضعیت را تازه‌سازی کنید.';await broadcasts();}
-    catch(e){el('bulk-result').textContent=e.message+' — همان درخواست محفوظ است؛ دوباره همان دکمه را بزنید.';report(e);}
+    try{var r=await api('/api/admin/broadcasts',{method:'POST',body:bulkSnapshot});bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-text').value='';el('bulk-count').textContent='۰ / ۱۵۰۰';previewSequence++;el('bulk-preview-text').textContent='';el('bulk-audience-confirm').checked=false;el('bulk-admin-confirm').checked=false;el('bulk-result').textContent='درخواست '+r.id+' ثبت شد؛ آماده‌سازی مرحله‌ای است، نه تحویل به مشتری. Cron ادامه می‌دهد؛ وضعیت را تازه‌سازی کنید.';await broadcasts();}
+    catch(e){if(['UNKNOWN_BROADCAST_VARIABLE','INVALID_BROADCAST'].includes(e.code)){bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-result').textContent=e.message+' — متن را اصلاح کنید.';}else{el('bulk-result').textContent=e.message+' — همان درخواست محفوظ است؛ دوباره همان دکمه را بزنید.';}report(e);}
     finally{bulkBusy=false;el('bulk-fields').disabled=!!bulkSnapshot;setLoading(this,false);}
   });
   el('bulk-reset').addEventListener('click',async function(){if(bulkBusy)return;if(bulkSnapshot&&!await confirmAction({title:'کنارگذاشتن پیگیری',message:'ممکن است درخواست قبلی ثبت شده باشد. ابتدا فهرست را بررسی کنید؛ ساخت درخواست تازه می‌تواند پیام را تکراری کند. فقط پیگیری مرورگر کنار گذاشته شود؟',confirmText:'پذیرش خطر تکرار'}))return;bulkSnapshot=null;try{sessionStorage.removeItem('cc-broadcast-pending');}catch{}el('bulk-fields').disabled=false;el('bulk-result').textContent='پیگیری مرورگر کنار گذاشته شد؛ کمپین ثبت‌شده لغو نشده است.';});

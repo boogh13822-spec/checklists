@@ -2,6 +2,9 @@
 import type {Bindings,UserRow} from '../types';
 import {safeFallbackConfig,enqueueFallback,loadFallbackConfig,seal,unseal} from './fallback';
 import {normalizePhone} from './utils';
+import {loadSettings} from './settings';
+import {broadcastTemplateSettings,renderBroadcastTemplate,validateBroadcastTemplate,type BroadcastTemplateSettings} from './broadcast-template';
+type BroadcastBody={message:string;templateVersion?:1;settings?:BroadcastTemplateSettings};
 export type Broadcast={id:string;created_by:number;message:string;destinations:string;status:string;max_user_id:number;audience:number;cursor:number;queued:number;skipped:number;error:string|null;owner:string|null;until_ms:number;expires_at:number;created_at:string;updated_at:string};
 const destinations=(c:Awaited<ReturnType<typeof loadFallbackConfig>>)=>JSON.stringify(c.channels.map(x=>({channel:x.channel,chatId:x.chatId})).sort((a,b)=>a.channel.localeCompare(b.channel)));
 export async function broadcastAudience(env:Bindings){
@@ -20,12 +23,14 @@ export async function createBroadcast(env:Bindings,actor:number,input:unknown):P
     if(existing.created_by!==actor||(await unseal<{message:string}>(env,existing.message,'broadcast:'+existing.id)).message!==message)throw Error('REQUEST_ID_CONFLICT');
     return {id:existing.id,duplicate:true};
   }
+  validateBroadcastTemplate(message);
   const config=await loadFallbackConfig(env);
   if(config.deliveryMode!=='admin'||!config.channels.length)throw Error('ADMIN_MODE_REQUIRED');
   if(!safeFallbackConfig(env,config).encryptionKeyConfigured||config.channels.some(c=>!c.token&&!(c.channel==='telegram'?env.TELEGRAM_BOT_TOKEN:env.BALE_BOT_TOKEN)))throw Error('ADMIN_MODE_REQUIRED');
   const audience=await broadcastAudience(env);
   if(!audience.eligible)throw Error('EMPTY_AUDIENCE');
-  const encrypted=await seal(env,{message},'broadcast:'+b.requestId);
+  const settings=broadcastTemplateSettings(await loadSettings(env,true));
+  const encrypted=await seal(env,{message,templateVersion:1,settings} satisfies BroadcastBody,'broadcast:'+b.requestId);
   // Admission limit is enforced under the write lock, not by a stale preflight count.
   await env.DB.prepare(`INSERT OR IGNORE INTO broadcasts(id,created_by,message,destinations,max_user_id,audience,expires_at)
     SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM broadcasts WHERE status IN ('running','paused'))<3
@@ -37,7 +42,7 @@ export async function createBroadcast(env:Bindings,actor:number,input:unknown):P
   return {id:saved.id,duplicate:false};
 }
 export async function listBroadcasts(env:Bindings){
-  const rows=await env.DB.prepare(`SELECT id,created_by,status,audience,cursor,queued,skipped,error,expires_at,created_at,updated_at FROM broadcasts ORDER BY created_at DESC,id DESC LIMIT 20`).all<Pick<Broadcast,'id'|'created_by'|'status'|'audience'|'cursor'|'queued'|'skipped'|'error'|'expires_at'|'created_at'|'updated_at'>>();
+  const rows=await env.DB.prepare(`SELECT id,created_by,status,audience,cursor,queued,skipped,error,expires_at,created_at,updated_at,(SELECT COUNT(*) FROM campaign_issues e WHERE e.job='broadcast:'||broadcasts.id) AS template_issues FROM broadcasts ORDER BY created_at DESC,id DESC LIMIT 20`).all<Pick<Broadcast,'id'|'created_by'|'status'|'audience'|'cursor'|'queued'|'skipped'|'error'|'expires_at'|'created_at'|'updated_at'> & {template_issues:number}>();
   const audience=await broadcastAudience(env);
   const delivery=await env.DB.prepare(`SELECT broadcast_id,status,COUNT(*) AS n FROM fallback_jobs WHERE broadcast_id IN
     (SELECT id FROM broadcasts ORDER BY created_at DESC,id DESC LIMIT 20) GROUP BY broadcast_id,status`).all<{broadcast_id:string;status:string;n:number}>();
@@ -63,12 +68,22 @@ export async function resumeBroadcast(env:Bindings,id?:string):Promise<boolean>{
   const row=await env.DB.prepare(`UPDATE broadcasts SET owner=?,until_ms=?,status='running' WHERE id=? AND status IN ('running','paused') AND until_ms<=? RETURNING *`).bind(owner,now+90000,found.id,now).first<Broadcast>();
   if(!row)return true;
   try{
-    const body=await unseal<{message:string}>(env,row.message,'broadcast:'+row.id);
-    const users=await env.DB.prepare("SELECT id,phone,is_active,sms_opt_in FROM users WHERE role='customer' AND id>? AND id<=? ORDER BY id LIMIT 3").bind(row.cursor,row.max_user_id).all<Pick<UserRow,'id'|'phone'|'is_active'|'sms_opt_in'>>();
+    const body=await unseal<BroadcastBody>(env,row.message,'broadcast:'+row.id);
+    const users=await env.DB.prepare("SELECT id,name,nickname,phone,points,lifetime_points,tier,referral_code,last_visit_date,is_active,sms_opt_in FROM users WHERE role='customer' AND id>? AND id<=? ORDER BY id LIMIT 3").bind(row.cursor,row.max_user_id).all<UserRow>();
     let cursor=row.cursor,queued=0,skipped=0;
     for(const user of users.results??[]){
       if(!user.is_active||!user.sms_opt_in||!/^09\d{9}$/.test(normalizePhone(user.phone))){cursor=user.id;skipped++;continue;}
-      const ids=await enqueueFallback(env,{phone:user.phone,userId:user.id,type:'broadcast',message:body.message,expiresAt:row.expires_at,
+      let message=body.message;
+      if(body.templateVersion===1){
+        if(!body.settings)throw Error('TEMPLATE_SETTINGS_MISSING');
+        try{message=renderBroadcastTemplate(body.message,user,body.settings);}catch(e){
+          if(e instanceof Error&&e.message==='BROADCAST_RENDER_TOO_LONG'){
+            await env.DB.prepare("INSERT OR IGNORE INTO campaign_issues(job,day,user_id,code) VALUES(?,?,?,'BROADCAST_RENDER_TOO_LONG')").bind('broadcast:'+row.id,row.created_at.slice(0,10),user.id).run();cursor=user.id;skipped++;continue;
+          }
+          throw e;
+        }
+      }
+      const ids=await enqueueFallback(env,{phone:user.phone,userId:user.id,type:'broadcast',message,expiresAt:row.expires_at,
         eventKey:'broadcast:'+row.id+':'+user.id,broadcastGuard:{id:row.id,owner}},'admin_handoff');
       if(!ids.length)throw Error('ADMIN_MODE_CHANGED');
       queued++;cursor=user.id;
@@ -79,4 +94,15 @@ export async function resumeBroadcast(env:Bindings,id?:string):Promise<boolean>{
     await env.DB.prepare("UPDATE broadcasts SET status='paused',owner=NULL,until_ms=?,error='QUEUE_OR_KEY_UNAVAILABLE',updated_at=datetime('now') WHERE id=? AND owner=? AND status='running'").bind(now+60000,row.id,owner).run();
   }
   return true;
+}
+
+export async function previewBroadcast(env:Bindings,input:unknown){
+  if(!input||typeof input!=='object'||Array.isArray(input)||typeof (input as Record<string,unknown>).message!=='string')throw Error('INVALID_BROADCAST');
+  const template=String((input as Record<string,unknown>).message).trim();
+  if(!template||template.length>1500||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(template))throw Error('INVALID_BROADCAST');
+  validateBroadcastTemplate(template);
+  const user=await env.DB.prepare("SELECT id,name,nickname,phone,points,lifetime_points,tier,referral_code,last_visit_date FROM users WHERE role='customer' AND is_active=1 AND sms_opt_in=1 ORDER BY id LIMIT 1").first<UserRow>();
+  if(!user)throw Error('EMPTY_AUDIENCE');
+  const settings=broadcastTemplateSettings(await loadSettings(env,true));
+  return {message:renderBroadcastTemplate(template,user,settings),sampleUserId:user.id};
 }
