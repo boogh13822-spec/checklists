@@ -29,7 +29,9 @@
     "test:recovery:browser": "node scripts/test-recovery-browser.mjs",
     "test:messenger": "node scripts/test-messenger.mjs",
     "test:workflow": "node scripts/test-workflow.mjs",
-    "test:workflow:browser": "node scripts/test-workflow-browser.mjs"
+    "test:workflow:browser": "node scripts/test-workflow-browser.mjs",
+    "test:pwa": "node scripts/test-pwa.mjs",
+    "test:mobile:browser": "node scripts/test-mobile-browser.mjs"
   },
   "dependencies": {
     "hono": "^4.13.13"

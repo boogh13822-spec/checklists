@@ -110,6 +110,8 @@ import {
 } from './lib/utils';
 
 import { errorPage } from './ui/layout';
+import { APP_MANIFEST, SERVICE_WORKER } from './ui/pwa';
+import { APP_ICON_192, APP_ICON_512 } from './ui/app-icons';
 import {
   customerLoginPage,
   customerPanelPage,
@@ -137,7 +139,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'broadcast-weather-v12';
+const APP_BUILD = 'mobile-pwa-v13';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -234,6 +236,8 @@ const CONTENT_SECURITY_POLICY = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -270,6 +274,13 @@ app.use('*', async (c, next) => {
     c.res.headers.append('Vary', 'Cookie');
   }
 });
+
+/** Public static install assets must work even before login or during a DB outage. */
+app.get('/manifest.webmanifest',(c)=>new Response(JSON.stringify(APP_MANIFEST),{headers:{'Content-Type':'application/manifest+json; charset=utf-8','Cache-Control':'no-cache'}}));
+app.get('/sw.js',(c)=>new Response(SERVICE_WORKER,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/'}}));
+for(const [path,encoded] of [['/app-icon-192.png',APP_ICON_192],['/app-icon-512.png',APP_ICON_512]]){
+  app.get(path,()=>new Response(Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0)),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'}}));
+}
 
 /* --------------------------------------------------------------------------
  *  بارگذاری تنظیمات و کاربر در هر درخواست

@@ -82,7 +82,7 @@ try {
   function native(body=credentials,extra={}){return http('/login',{method:'POST',body:new URLSearchParams(body),...extra});}
   await test('native form sets one secure cookie, then server confirms it and reaches role-bound destination',async()=>{
     reset();const l=await native({...credentials,next:'/admin/settings?tab=menu'},{https:true});assert.equal(l.response.status,303);assert.match(l.response.headers.get('cache-control'),/no-store/);assert.equal(l.response.headers.getSetCookie().length,1);
-    const cookie=l.response.headers.get('set-cookie').split(';')[0];const target=l.response.headers.get('location');assert(!target.includes(credentials.password));const done=await http(target,{cookie,https:true});assert.equal(done.response.status,303);assert.equal(done.response.headers.get('location'),'/admin/settings?tab=menu');assert.equal(done.response.headers.get('x-app-build'),'broadcast-weather-v12');
+    const cookie=l.response.headers.get('set-cookie').split(';')[0];const target=l.response.headers.get('location');assert(!target.includes(credentials.password));const done=await http(target,{cookie,https:true});assert.equal(done.response.status,303);assert.equal(done.response.headers.get('location'),'/admin/settings?tab=menu');assert.equal(done.response.headers.get('x-app-build'),'mobile-pwa-v13');
   });
   await test('legacy login adds only session version, preserves all user data and records the additive upgrade once',async()=>{
     reset();legacy();const before=db.prepare('SELECT * FROM users ORDER BY id').all();const l=await login();assert(hasVersion());const after=db.prepare('SELECT * FROM users ORDER BY id').all();assert.deepEqual(JSON.parse(JSON.stringify(after.map(({token_version,...row})=>row))),JSON.parse(JSON.stringify(before)));assert(after.every(r=>r.token_version===0));
@@ -117,7 +117,7 @@ try {
     const r=await http('/api/auth/session',{cookie:'cc_session='+token});assert.equal(r.json.data.authenticated,false);assert.equal(db.prepare('SELECT token_version v FROM users WHERE id=1').get().v,2);
   });
   await test('native wrong-password response preserves phone, never echoes password, and supports retry',async()=>{
-    reset();const r=await native({...credentials,password:'not-the-secret-<script>'});assert.equal(r.response.status,401);assert.match(r.text,/اشتباه/);assert(r.text.includes('value="09120000000"'));assert(!r.text.includes('not-the-secret'));assert(!r.text.includes('disabled='));assert.equal((await native()).response.status,303);
+    reset();const r=await native({...credentials,password:'not-the-secret-<script>'});assert.equal(r.response.status,401);assert.match(r.text,/اشتباه/);assert(r.text.includes('value="09120000000"'));assert(!r.text.includes('not-the-secret'));assert(!/<(?:button|input)\b[^>]*\bdisabled(?:\s|=|>)/i.test(r.text));assert.equal((await native()).response.status,303);
   });
   await test('normal form handles Persian and Arabic digits and international phone format on the server',async()=>{
     for(const phone of ['۰۹۱۲۰۰۰۰۰۰۰','٠٩١٢٠٠٠٠٠٠٠','+98 912 000 0000','00989120000000']){reset();assert.equal((await native({...credentials,phone})).response.status,303,phone);}
@@ -152,7 +152,7 @@ try {
     const r=await native();assert.equal(r.response.status,429);assert(Number(r.response.headers.get('retry-after'))>0);assert.equal(r.response.headers.get('set-cookie'),null);
   });
   await test('health exposes deployment build identifier but no secret or credentials',async()=>{
-    reset();const r=await http('/api/health');assert.equal(r.json.data.build,'broadcast-weather-v12');assert(!r.text.includes(env.JWT_SECRET));assert(!r.text.includes(credentials.password));
+    reset();const r=await http('/api/health');assert.equal(r.json.data.build,'mobile-pwa-v13');assert(!r.text.includes(env.JWT_SECRET));assert(!r.text.includes(credentials.password));
   });
   await test('legacy native login completes auth and safely offers schema recovery before the dashboard',async()=>{
     reset();legacy();const l=await native();assert.equal(l.response.status,303);const cookie=l.response.headers.get('set-cookie').split(';')[0];const done=await http(l.response.headers.get('location'),{cookie});assert.equal(done.response.status,303);const dashboard=await http(done.response.headers.get('location'),{cookie});assert.equal(dashboard.response.status,303);assert.equal(dashboard.response.headers.get('location'),'/admin/system');

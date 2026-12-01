@@ -1604,8 +1604,11 @@ async function fetchWeather(env, settings) {
     }
     const payload = await response.json();
     const weather = payload.weather?.[0];
-    const conditionId = weather?.id ?? 800;
-    const temp = Math.round(Number(payload.main?.temp) || 0);
+    if (!weather || !Number.isInteger(weather.id) || weather.id < 200 || weather.id > 804 || typeof payload.main?.temp !== "number" || !Number.isFinite(payload.main.temp) || payload.main.temp < -100 || payload.main.temp > 70) {
+      throw new Error("\u067E\u0627\u0633\u062E \u0633\u0631\u0648\u06CC\u0633 \u0647\u0648\u0627\u0634\u0646\u0627\u0633\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A");
+    }
+    const conditionId = weather.id;
+    const temp = Math.round(payload.main.temp);
     const info = classifyWeather(conditionId, temp);
     return {
       ok: true,
@@ -3833,6 +3836,93 @@ init_fallback();
 
 // src/ui/layout.ts
 init_utils();
+
+// src/ui/pwa.ts
+var APP_MANIFEST = {
+  id: "/",
+  name: "\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u06A9\u0627\u0641\u0647",
+  short_name: "\u0628\u0627\u0634\u06AF\u0627\u0647 \u06A9\u0627\u0641\u0647",
+  lang: "fa",
+  dir: "rtl",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  background_color: "#0b0705",
+  theme_color: "#0b0705",
+  description: "\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u06A9\u0627\u0641\u0647\u061B \u0648\u0631\u0648\u062F \u0645\u0634\u062A\u0631\u06CC\u0627\u0646\u060C \u06A9\u0627\u0631\u06A9\u0646\u0627\u0646 \u0648 \u0645\u062F\u06CC\u0631",
+  icons: [
+    { src: "/app-icon-192.png?v=13", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "/app-icon-512.png?v=13", sizes: "512x512", type: "image/png", purpose: "any maskable" }
+  ]
+};
+var OFFLINE_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0705"><title>\u0627\u062A\u0635\u0627\u0644 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u06CC\u0633\u062A | \u0628\u0627\u0634\u06AF\u0627\u0647 \u06A9\u0627\u0641\u0647</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0705;color:#f6ecdd;font:16px/2 Tahoma,system-ui;padding:24px}main{max-width:440px;border:1px solid #54402b;border-radius:24px;padding:32px}h1{font-size:22px;color:#e8b45a}p{color:#d6c5af}button,a{font:inherit;display:inline-block;padding:10px 18px;border-radius:12px;border:1px solid #e8b45a;cursor:pointer}button{background:#e8b45a;color:#231509}a{color:#e8b45a;text-decoration:none;margin:8px}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}</style><main><h1>\u0628\u0631\u0627\u06CC \u0627\u062F\u0627\u0645\u0647\u060C \u0628\u0647 \u0627\u06CC\u0646\u062A\u0631\u0646\u062A \u0648\u0635\u0644 \u0634\u0648\u06CC\u062F</h1><p>\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u062D\u0633\u0627\u0628 \u0648 \u0641\u0627\u06A9\u062A\u0648\u0631\u0647\u0627 \u0622\u0641\u0644\u0627\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0627\u06CC\u0646 \u0635\u0641\u062D\u0647 \u0647\u06CC\u0686 \u0639\u0645\u0644\u06CC\u0627\u062A\u06CC \u0631\u0627 \u062B\u0628\u062A \u06CC\u0627 \u062A\u06A9\u0631\u0627\u0631 \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F.</p><p>\u0627\u06AF\u0631 \u0647\u0646\u06AF\u0627\u0645 \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u0627\u0631\u0633\u0627\u0644 \u067E\u06CC\u0627\u0645 \u0627\u0631\u062A\u0628\u0627\u0637 \u0642\u0637\u0639 \u0634\u062F\u060C \u0628\u0639\u062F \u0627\u0632 \u0627\u062A\u0635\u0627\u0644 \u0627\u0628\u062A\u062F\u0627 \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F \u062A\u0627 \u062A\u06A9\u0631\u0627\u0631\u06CC \u062B\u0628\u062A \u0646\u0634\u0648\u062F.</p><button type="button" onclick="location.reload()">\u062A\u0644\u0627\u0634 \u0628\u0631\u0627\u06CC \u0627\u062A\u0635\u0627\u0644</button><a href="/">\u0635\u0641\u062D\u0647\u0654 \u0627\u0635\u0644\u06CC</a></main></html>`;
+var SERVICE_WORKER = `
+'use strict';
+// No CacheStorage / IndexedDB / background sync. Only a generic network-failure navigation screen.
+self.addEventListener('activate',function(event){event.waitUntil(self.clients.claim());});
+self.addEventListener('message',function(event){
+  if(event.source && event.source.type==='window' && new URL(event.source.url).origin===self.location.origin && event.data==='ACTIVATE_UPDATE')self.skipWaiting();
+});
+self.addEventListener('fetch',function(event){
+  if(event.request.method!=='GET'||event.request.mode!=='navigate'||new URL(event.request.url).origin!==self.location.origin)return;
+  event.respondWith(fetch(event.request).catch(function(){return new Response(${JSON.stringify(OFFLINE_HTML)},{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}});}));
+});
+`;
+var INSTALL_BUTTON = '<button type="button" class="btn btn-ghost btn-sm app-install-open" aria-haspopup="dialog" aria-controls="app-install-dialog">\u0646\u0635\u0628 \u0628\u0631\u0646\u0627\u0645\u0647</button>';
+var PWA_CHROME = `
+<div id="connection-status" class="connection-status" role="status" aria-live="polite" hidden>\u0627\u062A\u0635\u0627\u0644 \u0627\u06CC\u0646\u062A\u0631\u0646\u062A \u0642\u0637\u0639 \u0627\u0633\u062A\u061B \u0639\u0645\u0644\u06CC\u0627\u062A \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0631\u0627 \u067E\u0633 \u0627\u0632 \u0627\u062A\u0635\u0627\u0644 \u0627\u0632 \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u06A9\u0646\u06CC\u062F.</div>
+<dialog id="app-install-dialog" class="app-dialog" aria-labelledby="app-install-title">
+  <div class="dialog-heading"><h2 id="app-install-title">\u0646\u0635\u0628 \u0628\u0627\u0634\u06AF\u0627\u0647 \u06A9\u0627\u0641\u0647</h2><button type="button" class="btn btn-ghost btn-sm" data-close-dialog aria-label="\u0628\u0633\u062A\u0646 \u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0646\u0635\u0628">\u0628\u0633\u062A\u0646</button></div>
+  <p>\u0628\u0627\u0634\u06AF\u0627\u0647 \u0631\u0627 \u0645\u062B\u0644 \u06CC\u06A9 \u0628\u0631\u0646\u0627\u0645\u0647\u060C \u0627\u0632 \u0635\u0641\u062D\u0647\u0654 \u0627\u0635\u0644\u06CC \u06AF\u0648\u0634\u06CC \u06CC\u0627 \u067E\u0646\u062C\u0631\u0647\u0654 \u0645\u0633\u062A\u0642\u0644 \u0644\u067E\u200C\u062A\u0627\u067E \u0628\u0627\u0632 \u06A9\u0646\u06CC\u062F.</p>
+  <p id="app-install-state" role="status">\u062F\u0631 Chrome \u06CC\u0627 Edge \u0627\u0632 \u0645\u0646\u0648\u06CC \u0645\u0631\u0648\u0631\u06AF\u0631\u060C \xAB\u0646\u0635\u0628 \u0628\u0631\u0646\u0627\u0645\u0647 / Install app\xBB \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F.</p>
+  <button id="app-install-action" type="button" class="btn btn-primary" hidden>\u0646\u0635\u0628 \u0631\u0648\u06CC \u0627\u06CC\u0646 \u062F\u0633\u062A\u06AF\u0627\u0647</button>
+  <p id="app-install-ios" hidden>\u062F\u0631 \u0622\u06CC\u0641\u0648\u0646 \u0648 \u0622\u06CC\u067E\u062F: \u062F\u0631 Safari \u062F\u06A9\u0645\u0647\u0654 \u0627\u0634\u062A\u0631\u0627\u06A9\u200C\u06AF\u0630\u0627\u0631\u06CC (Share) \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F\u060C \u0633\u067E\u0633 \xAB\u0627\u0641\u0632\u0648\u062F\u0646 \u0628\u0647 \u0635\u0641\u062D\u0647\u0654 \u0627\u0635\u0644\u06CC / Add to Home Screen\xBB \u0648 \xAB\u0627\u0641\u0632\u0648\u062F\u0646 / Add\xBB \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F.</p>
+  <p class="hint">\u0646\u0635\u0628 \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC \u0627\u0633\u062A \u0648 \u062F\u0633\u062A\u0631\u0633\u06CC \u062C\u062F\u06CC\u062F\u06CC \u0646\u0645\u06CC\u200C\u062F\u0647\u062F. \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u062D\u0633\u0627\u0628\u060C \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0628\u0647 \u0627\u06CC\u0646\u062A\u0631\u0646\u062A \u0646\u06CC\u0627\u0632 \u062F\u0627\u0631\u062F. \u0631\u0648\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06A9\u060C \u067E\u0633 \u0627\u0632 \u067E\u0627\u06CC\u0627\u0646 \u06A9\u0627\u0631 \u0627\u0632 \u062D\u0633\u0627\u0628 \u062E\u0627\u0631\u062C \u0634\u0648\u06CC\u062F.</p>
+  <button id="app-update-action" type="button" class="btn btn-ghost" hidden>\u0646\u0633\u062E\u0647\u0654 \u062A\u0627\u0632\u0647 \u0622\u0645\u0627\u062F\u0647 \u0627\u0633\u062A\u061B \u0628\u0631\u0631\u0633\u06CC \u0648 \u0628\u0647\u200C\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC</button>
+</dialog>`;
+var PWA_JS = String.raw`
+(function(){
+  var panel=document.getElementById('app-install-dialog'), action=document.getElementById('app-install-action');
+  var state=document.getElementById('app-install-state'), update=document.getElementById('app-update-action');
+  if(!panel)return;
+  document.querySelectorAll('.table-wrap').forEach(function(table){if(table.querySelector('table')){table.tabIndex=0;table.setAttribute('role','region');if(!table.getAttribute('aria-label'))table.setAttribute('aria-label','جدول؛ برای دیدن ستون‌های دیگر به چپ و راست پیمایش کنید');}});
+  var promptEvent=null, registration=null, reloadForUpdate=false;
+  function standalone(){return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}
+  function refresh(){
+    var installed=standalone();
+    action.hidden=installed||!promptEvent;
+    state.textContent=installed?'برنامه در پنجرهٔ مستقل اجرا شده است.':promptEvent?'این مرورگر امکان نصب مستقیم دارد.':'اگر دکمهٔ نصب نمایش داده نمی‌شود، از منوی Chrome یا Edge گزینهٔ Install app را بررسی کنید. در مرورگرهای دیگر ممکن است فقط افزودن میان‌بر در دسترس باشد.';
+    document.querySelectorAll('.app-install-open').forEach(function(button){button.textContent=installed?'راهنمای برنامه':'نصب برنامه';});
+    document.getElementById('app-install-ios').hidden=!(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))||installed;
+  }
+  document.querySelectorAll('.app-install-open').forEach(function(button){button.addEventListener('click',function(){refresh();panel.showModal();});});
+  panel.querySelector('[data-close-dialog]').addEventListener('click',function(){panel.close();});
+  window.addEventListener('beforeinstallprompt',function(event){event.preventDefault();promptEvent=event;refresh();});
+  window.addEventListener('appinstalled',function(){promptEvent=null;refresh();state.textContent='نصب انجام شد؛ برنامه را از فهرست برنامه‌ها یا صفحهٔ اصلی باز کنید.';});
+  action.addEventListener('click',async function(){
+    var current=promptEvent;if(!current)return;promptEvent=null;action.disabled=true;
+    try{await current.prompt();var result=await current.userChoice;state.textContent=result.outcome==='accepted'?'درخواست نصب پذیرفته شد.':'نصب لغو شد؛ همچنان می‌توانید از سایت استفاده کنید.';}
+    catch{state.textContent='نصب مستقیم در دسترس نیست؛ از منوی مرورگر اقدام کنید.';}
+    finally{action.disabled=false;action.hidden=true;}
+  });
+  function connection(){document.getElementById('connection-status').hidden=navigator.onLine!==false;}
+  window.addEventListener('online',connection);window.addEventListener('offline',connection);connection();refresh();
+  if('serviceWorker' in navigator&&window.isSecureContext){
+    navigator.serviceWorker.addEventListener('controllerchange',function(){if(reloadForUpdate)window.location.reload();});
+    navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).then(function(reg){
+      registration=reg;function ready(){if(reg.waiting){update.hidden=false;document.querySelectorAll('.app-install-open').forEach(function(b){b.textContent='به‌روزرسانی برنامه';});}}
+      ready();reg.addEventListener('updatefound',function(){var worker=reg.installing;if(worker)worker.addEventListener('statechange',ready);});
+    }).catch(function(){state.textContent='فعال‌سازی برنامه انجام نشد؛ سایت همچنان قابل استفاده است. اتصال امن HTTPS و تنظیم مرورگر را بررسی کنید.';});
+  }
+  update.addEventListener('click',async function(){
+    if(!registration||!registration.waiting)return;
+    panel.close();
+    if(!await confirmAction({title:'به‌روزرسانی برنامه',message:'صفحه دوباره باز می‌شود. ابتدا فاکتور، متن پیام یا تغییرات ذخیره‌نشده را تعیین تکلیف کنید. آماده‌اید؟',confirmText:'بله، به‌روزرسانی شود'})){panel.showModal();return;}
+    if(registration.waiting){reloadForUpdate=true;registration.waiting.postMessage('ACTIVATE_UPDATE');}
+  });
+})();`;
+
+// src/ui/layout.ts
 var ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -4049,6 +4139,57 @@ var BASE_STYLES = `
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* Shared responsive primitives; work even while CDN styles are loading. */
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; }
+  main, fieldset, .field, .grid > * { min-width:0; }
+  fieldset { max-width:100%; }
+  img { max-width:100%; height:auto; }
+  button, input, select, textarea { font-family:inherit; }
+  button, a, input, select, textarea { touch-action:manipulation; }
+  .btn { max-width:100%; white-space:normal; text-align:center; }
+  .app-brand { min-width:0; }
+  .app-brand > div:first-child { flex-shrink:0; }
+  .app-brand > div:last-child { min-width:0; }
+  .app-brand .gold-text { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+  .header-actions { display:flex;align-items:center;gap:.5rem;flex-shrink:0; }
+  .table-wrap { max-width:100%;overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+  .table-wrap:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
+  .table-wrap table { min-width:600px; }
+  .table-wrap td { overflow-wrap:anywhere; }
+  .hint { color:rgba(246,236,221,.65); }
+  .label { color:rgba(246,236,221,.78); }
+  .skip-link { position:fixed;top:-100px;right:1rem;z-index:100;background:#e8b45a;color:#231509;padding:.75rem;border-radius:.75rem; }
+  .skip-link:focus { top:1rem; }
+  .mobile-nav-link { display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:56px;padding:.45rem .2rem;border:0;border-radius:.8rem;background:none;color:rgba(246,236,221,.7);font:inherit;text-decoration:none;cursor:pointer; }
+  .mobile-nav-link span { font-size:10px; }
+  .mobile-nav-link.is-active { background:rgba(232,180,90,.1);color:#e8b45a; }
+  .app-dialog { width:min(480px,calc(100% - 2rem));max-height:calc(100dvh - 2rem);overflow-y:auto;background:#1b120c;color:#f6ecdd;border:1px solid #5d452b;border-radius:1.25rem;padding:1.25rem;overscroll-behavior:contain; }
+  .app-dialog::backdrop { background:rgba(5,3,2,.8);backdrop-filter:blur(4px); }
+  .app-dialog p { font-size:.875rem;line-height:2;margin:.8rem 0; }
+  .dialog-heading { display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1rem; }
+  .dialog-heading h2 { font-size:1rem;font-weight:800;margin:0; }
+  .dialog-footer { border-top:1px solid #493320;margin-top:1rem;padding-top:1rem; }
+  .mobile-menu .nav-item { min-height:44px; }
+  dialog:not([open]) { display:none!important; }
+  .confirm-dialog.modal-backdrop { margin:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;border:0;color:inherit;overflow-y:auto; }
+  .modal-backdrop > div:first-child { max-height:calc(100dvh - 2rem);overflow-y:auto; }
+  .connection-status { position:fixed;bottom:calc(4.5rem + env(safe-area-inset-bottom));left:1rem;right:1rem;border:1px solid #8f6735;border-radius:.8rem;z-index:50;background:#493018;color:#ffe0a3;padding:.7rem 1rem;text-align:center;font-size:.8rem;line-height:1.8; }
+  .app-main { padding-bottom:calc(6rem + env(safe-area-inset-bottom)); }
+  body:has(dialog[open]) { overflow:hidden; }
+  @media(max-width:640px){
+    body { background-attachment:scroll; }
+    header .header-actions .btn { font-size:.72rem;padding:.4rem .55rem; }
+    main { overflow-wrap:anywhere; }
+    .toast { min-width:0;max-width:calc(100vw - 2rem); }
+    .btn,.btn-sm { min-height:44px; }
+    input[type=checkbox],input[type=radio] { min-width:20px;min-height:20px;accent-color:#e8b45a;flex-shrink:0; }
+    .modal-backdrop { padding:1rem;padding-top:max(1rem,env(safe-area-inset-top));padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+    .field { scroll-margin-block:5rem; }
+    .table-wrap th,.table-wrap td { padding:.7rem!important; }
+  }
+  @media(min-width:1024px){ .app-main { padding-bottom:2rem; } }
+  @media(display-mode:standalone){ body { min-height:100dvh; } header { padding-top:env(safe-area-inset-top); } }
   .scroll-shadow { mask-image: linear-gradient(to left, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 `;
 var CORE_JS = `
@@ -4077,6 +4218,7 @@ var CORE_JS = `
   window.parseFaNumber = function (value) {
     var normalized = String(value === undefined || value === null ? '' : value)
       .replace(/[\u06F0-\u06F9]/g, function (d) { return String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)); })
+      .replace(/[\u0660-\u0669]/g, function (d) { return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)); })
       .replace(/[^0-9-]/g, '');
     var number = Number(normalized);
     return Number.isFinite(number) ? number : 0;
@@ -4121,7 +4263,7 @@ var CORE_JS = `
     try {
       response = await fetch(path, init);
     } catch (error) {
-      throw new Error('\u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u0633\u0631\u0648\u0631 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F. \u0627\u062A\u0635\u0627\u0644 \u0627\u06CC\u0646\u062A\u0631\u0646\u062A \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.');
+      throw new Error('\u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u0633\u0631\u0648\u0631 \u0628\u0631\u0642\u0631\u0627\u0631 \u0646\u0634\u062F. \u0627\u06AF\u0631 \u062F\u0631 \u062D\u0627\u0644 \u062B\u0628\u062A \u0628\u0648\u062F\u06CC\u062F\u060C \u067E\u0633 \u0627\u0632 \u0627\u062A\u0635\u0627\u0644 \u0627\u0628\u062A\u062F\u0627 \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F\u061B \u062F\u0648\u0628\u0627\u0631\u0647\u200C\u06A9\u0627\u0631\u06CC \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u062A\u06A9\u0631\u0627\u0631\u06CC \u062B\u0628\u062A \u0634\u0648\u062F.');
     }
     var payload = null;
     try { payload = await response.json(); } catch (error) { payload = null; }
@@ -4134,7 +4276,7 @@ var CORE_JS = `
         toast('\u0646\u0634\u0633\u062A \u0634\u0645\u0627 \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062A\u0642\u0627\u0644 \u0628\u0647 \u0635\u0641\u062D\u0647 \u0648\u0631\u0648\u062F\u2026', 'error');
         setTimeout(function () {
           var returnTo = window.location.pathname + window.location.search;
-          window.location.href = '/login?expired=1&next=' + encodeURIComponent(returnTo);
+          window.location.href = (window.location.pathname.startsWith('/me') ? '/me/login' : '/login') + '?expired=1&next=' + encodeURIComponent(returnTo);
         }, 900);
       }
       throw new Error(onLoginPage ? (payload.error || '\u0644\u0637\u0641\u0627\u064B \u062F\u0648\u0628\u0627\u0631\u0647 \u0648\u0627\u0631\u062F \u0634\u0648\u06CC\u062F.') : 'UNAUTHORIZED');
@@ -4185,8 +4327,10 @@ var CORE_JS = `
 
   window.confirmAction = function (options) {
     return new Promise(function (resolve) {
-      var wrap = document.createElement('div');
-      wrap.className = 'modal-backdrop';
+      var previousFocus = document.activeElement;
+      var wrap = document.createElement('dialog');
+      wrap.className = 'confirm-dialog modal-backdrop';
+      wrap.setAttribute('aria-label', options.title || '\u062A\u0623\u06CC\u06CC\u062F \u0639\u0645\u0644\u06CC\u0627\u062A');
       wrap.innerHTML =
         '<div class="modal-panel glass-strong rounded-2xl p-6 w-full max-w-sm">' +
           '<h3 class="text-lg font-bold mb-2">' + escapeHtml(options.title || '\u062A\u0623\u06CC\u06CC\u062F \u0639\u0645\u0644\u06CC\u0627\u062A') + '</h3>' +
@@ -4197,7 +4341,16 @@ var CORE_JS = `
           '</div>' +
         '</div>';
       document.body.appendChild(wrap);
-      function close(result) { wrap.remove(); resolve(result); }
+      wrap.showModal();
+      wrap.querySelector('[data-act="cancel"]').focus();
+      wrap.addEventListener('keydown',function(event){
+        if(event.key!=='Tab')return;
+        var first=wrap.querySelector('[data-act="cancel"]'),last=wrap.querySelector('[data-act="ok"]');
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+      });
+      function close(result) { wrap.close(); wrap.remove(); if(previousFocus && previousFocus.isConnected)previousFocus.focus(); resolve(result); }
+      wrap.addEventListener('cancel',function(event){event.preventDefault();close(false);});
       wrap.addEventListener('click', function (event) {
         if (event.target === wrap) close(false);
         var act = event.target.closest('[data-act]');
@@ -4477,31 +4630,33 @@ function appShell(options) {
   const items = (NAV_ITEMS[role] ?? []).filter((item) => role !== "staff" || options.permissions === void 0 || item.key === "invoice" || item.key === "history" && options.permissions.includes("invoice.history") || item.key === "shift" && options.permissions.includes("shift.manage"));
   const desktopNav = items.map(
     (item) => `
-        <a href="${item.href}" class="nav-item ${active === item.key ? "active" : ""}">
+        <a href="${item.href}" aria-current="${active === item.key ? "page" : "false"}" class="nav-item ${active === item.key ? "active" : ""}">
           ${icon(item.icon, "w-[18px] h-[18px]")}
           <span>${item.label}</span>
           ${active === item.key ? '<span class="me-auto w-1.5 h-1.5 rounded-full bg-gold"></span>' : ""}
         </a>`
   ).join("");
-  const mobileNav = items.slice(0, 5).map(
+  const mobileItems = items.length > 5 ? items.slice(0, 4) : items;
+  const mobileNav = mobileItems.map(
     (item) => `
-        <a href="${item.href}" class="flex flex-col items-center justify-center gap-1 py-2 flex-1 rounded-xl ${active === item.key ? "text-gold bg-gold/10" : "text-cream/55"}">
+        <a href="${item.href}" aria-current="${active === item.key ? "page" : "false"}" class="mobile-nav-link flex flex-col items-center justify-center gap-1 py-2 flex-1 rounded-xl ${active === item.key ? "text-gold bg-gold/10" : "text-cream/55"}">
           ${icon(item.icon, "w-[19px] h-[19px]")}
           <span class="text-[10px] font-medium">${item.label}</span>
         </a>`
-  ).join("");
+  ).join("") + (items.length > 5 ? `<button type="button" id="mobile-menu-open" aria-haspopup="dialog" aria-controls="mobile-menu" class="mobile-more-open mobile-nav-link ${mobileItems.some((item) => item.key === active) ? "" : "is-active"}">${icon("menu", "w-5 h-5")}<span>\u0628\u06CC\u0634\u062A\u0631</span></button>` : "");
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
   ${head(title, cafeName)}
 </head>
 <body class="min-h-screen antialiased">
+  <a class="skip-link" href="#main-content">\u0631\u0641\u062A\u0646 \u0628\u0647 \u0645\u062D\u062A\u0648\u0627\u06CC \u0627\u0635\u0644\u06CC</a>
   <div id="toast-host" class="fixed z-[80] top-4 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 md:top-auto md:bottom-6 flex flex-col gap-2 items-center md:items-start pointer-events-none"></div>
 
   <div class="flex min-h-screen">
     ${showNav ? `<aside class="hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
             <div class="p-5 border-b border-white/10">
-              <a href="/" class="flex items-center gap-3 group">
+              <a href="/" class="app-brand flex items-center gap-3 group">
                 <div class="w-11 h-11 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:scale-105 transition">
                   ${icon("coffee", "w-6 h-6")}
                 </div>
@@ -4529,6 +4684,7 @@ function appShell(options) {
                   <div class="text-[10px] text-cream/45">${role === "admin" ? "\u0645\u062F\u06CC\u0631 \u0627\u0635\u0644\u06CC" : role === "staff" ? "\u06A9\u0627\u0631\u0645\u0646\u062F" : "\u0645\u0634\u062A\u0631\u06CC"}</div>
                 </div>
               </div>
+              ${INSTALL_BUTTON}
               <button type="button" onclick="logout()" class="nav-item w-full text-rose-300/80 hover:text-rose-200 hover:bg-rose-500/10">
                 ${icon("logout", "w-[18px] h-[18px]")}
                 <span>\u062E\u0631\u0648\u062C \u0627\u0632 \u062D\u0633\u0627\u0628</span>
@@ -4539,7 +4695,7 @@ function appShell(options) {
     <div class="flex-1 min-w-0 flex flex-col">
       <header class="lg:hidden sticky top-0 z-40 glass-strong border-b border-white/10">
         <div class="flex items-center justify-between px-4 py-3">
-          <a href="/" class="flex items-center gap-2.5">
+          <a href="/" class="app-brand flex items-center gap-2.5">
             <div class="w-9 h-9 rounded-xl gold-bg text-coffee-950 flex items-center justify-center">
               ${icon("coffee", "w-5 h-5")}
             </div>
@@ -4548,31 +4704,39 @@ function appShell(options) {
               <div class="text-[10px] text-cream/45">${role === "admin" ? "\u067E\u0646\u0644 \u0645\u062F\u06CC\u0631\u06CC\u062A" : role === "staff" ? "\u067E\u0646\u0644 \u06A9\u0627\u0631\u0645\u0646\u062F" : "\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0646"}</div>
             </div>
           </a>
-          <button type="button" onclick="logout()" class="btn btn-ghost btn-sm text-rose-300/80">
+          <div class="header-actions">${INSTALL_BUTTON}<button type="button" onclick="logout()" class="btn btn-ghost btn-sm text-rose-300/80">
             ${icon("logout", "w-4 h-4")}
             <span>\u062E\u0631\u0648\u062C</span>
-          </button>
+          </button></div>
         </div>
       </header>
 
-      <main class="flex-1 pb-24 lg:pb-8">
+      <main id="main-content" tabindex="-1" class="app-main flex-1 pb-24 lg:pb-8">
         ${body}
       </main>
 
       ${showNav ? `<nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-strong border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-              <div class="flex items-stretch px-2">${mobileNav}</div>
+              <div class="mobile-nav-items flex items-stretch px-2">${mobileNav}</div>
             </nav>` : ""}
     </div>
   </div>
 
+  ${PWA_CHROME}
   <script>${CORE_JS}</script>
+  ${showNav ? `<dialog id="mobile-menu" class="app-dialog mobile-menu" aria-labelledby="mobile-menu-title"><div class="dialog-heading"><h2 id="mobile-menu-title">\u0647\u0645\u0647\u0654 \u0628\u062E\u0634\u200C\u0647\u0627</h2><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('mobile-menu').close()">\u0628\u0633\u062A\u0646</button></div><nav aria-label="\u0647\u0645\u0647\u0654 \u0628\u062E\u0634\u200C\u0647\u0627\u06CC \u062D\u0633\u0627\u0628">${desktopNav}</nav><div class="dialog-footer">${INSTALL_BUTTON}</div></dialog>` : ""}
   <script>
+    var mobileMenuOpen=document.querySelector('.mobile-more-open');
+    if(mobileMenuOpen)mobileMenuOpen.addEventListener('click',function(){document.getElementById('mobile-menu').showModal();});
+    document.querySelectorAll('#mobile-menu a').forEach(function(link){link.addEventListener('click',function(){document.getElementById('mobile-menu').close();});});
+    // Install control inside the menu hands focus to the install dialog, never stacks modal backdrops.
+    document.querySelectorAll('#mobile-menu .app-install-open').forEach(function(button){button.addEventListener('click',function(){document.getElementById('mobile-menu').close();});});
     async function logout() {
-      try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) {}
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) { toast('\u062E\u0631\u0648\u062C \u062A\u0623\u06CC\u06CC\u062F \u0646\u0634\u062F\u061B \u0627\u062A\u0635\u0627\u0644 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F \u0648 \u062F\u0648\u0628\u0627\u0631\u0647 \u062E\u0631\u0648\u062C \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F.', 'error'); return; }
       window.location.href = '${role === "customer" ? "/me" : "/login"}';
     }
   </script>
   ${scripts ? `<script>${scripts}</script>` : ""}
+  <script>${PWA_JS}</script>
 </body>
 </html>`;
 }
@@ -4584,12 +4748,13 @@ function publicShell(options) {
   ${head(title, cafeName)}
 </head>
 <body class="min-h-screen antialiased flex flex-col">
+  <a class="skip-link" href="#main-content">\u0631\u0641\u062A\u0646 \u0628\u0647 \u0645\u062D\u062A\u0648\u0627\u06CC \u0627\u0635\u0644\u06CC</a>
   <div id="toast-host" class="fixed z-[80] top-4 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 md:top-auto md:bottom-6 flex flex-col gap-2 items-center md:items-start pointer-events-none"></div>
 
   <header class="sticky top-0 z-40">
     <div class="glass-strong border-b border-white/10">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <a href="/" class="flex items-center gap-3 group">
+        <a href="/" class="app-brand flex items-center gap-3 group">
           <div class="w-10 h-10 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:rotate-6 transition">
             ${icon("coffee", "w-5 h-5")}
           </div>
@@ -4598,7 +4763,8 @@ function publicShell(options) {
             <div class="text-[10px] text-cream/45">\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646</div>
           </div>
         </a>
-        <nav class="flex items-center gap-2">
+        <nav class="header-actions flex items-center gap-2" aria-label="\u0648\u0631\u0648\u062F \u0648 \u0646\u0635\u0628">
+          ${INSTALL_BUTTON}
           <a href="/login" class="btn btn-ghost btn-sm text-cream/60 hover:text-gold">
             ${icon("shield", "w-4 h-4")}
             <span>\u0648\u0631\u0648\u062F</span>
@@ -4608,7 +4774,7 @@ function publicShell(options) {
     </div>
   </header>
 
-  <main class="flex-1">${body}</main>
+  <main id="main-content" tabindex="-1" class="flex-1">${body}</main>
 
   <footer class="border-t border-white/10 mt-10">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-cream/30">
@@ -4623,8 +4789,10 @@ function publicShell(options) {
     </div>
   </footer>
 
+  ${PWA_CHROME}
   <script>${CORE_JS}</script>
   ${scripts ? `<script>${scripts}</script>` : ""}
+  <script>${PWA_JS}</script>
 </body>
 </html>`;
 }
@@ -4632,6 +4800,11 @@ function head(title, cafeName) {
   return `<meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0705" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/app-icon-192.png?v=13" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="\u0628\u0627\u0634\u06AF\u0627\u0647 \u06A9\u0627\u0641\u0647" />
   <meta name="description" content="\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 ${escapeHtml(cafeName)} \u2014 \u0627\u0645\u062A\u06CC\u0627\u0632\u060C \u062A\u062E\u0641\u06CC\u0641 \u0648 \u0647\u062F\u06CC\u0647" />
   <meta name="robots" content="noindex, nofollow" />
   <title>${escapeHtml(title)} | ${escapeHtml(cafeName)}</title>
@@ -9570,6 +9743,10 @@ async function closeShift(env, input) {
 
 // src/index.ts
 init_utils();
+
+// src/ui/app-icons.ts
+var APP_ICON_192 = "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADr0lEQVR42u3dP24UPRjA4RyBDkoKCii3TDra0KCUSFvS5gLbcIU9QwouQJlT5BQcA0uLBmsCw2R2NH7f9SP9mq/4XGwejT1/bK7evX4lLe7KTyCABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkgCSAAJIAEkgCSABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkgASQAJIAEkgKQLB/T104efP76cenq4WzbI55u3wyClhoMAtHWPx9vhb3bY784f5Hh/vWyQ798+nj8IQPkuP3EGAWjTbt6/qaeM8p/LBil/72GQMg21GgSglpNX23mn/I+dT175AK1y+SmtPki3l59kgNa65YkzCEBbt8qyox6kLIQbDgLQ1pWb9uHPVtZDDQdxC5b1Nn6Vh0CrrKM9BEoJaLSUbngT7k4+65PoOBPZKoMAlPJ2bHQlczsGUANAaykEaNPqp8CmMICW3P4MLX6UXA+yeP1bKJ8/CEDyJFoCSAAJIAEkASSABJAAWv85cv3+qLcAAggggAACCCCAAAIIIIAAat7Tw135WY731+m2mAEUscfj7WG/W/ytHED6s90sOCOAMAKoj0VSzOURQJkqPx1AAJ27vg41nQHU5kJSV2+wnzmdxTEEUJQHiWWJUxbLMzHFOVAGoHBPog/73RxGQdZDAAV9lVFv3/5XEe7LAIr7Lqz4mL4URVgMART6ZeroDKu/PmMECKAXnGXzvLYXIYASfM5RHyLzvMUHRQLU0fdAExNZ23OJAMoBaPoi1HAWAyjNF4kx7+cBSgOoPiA7zr0YQGkATfxuDZ9KA5QG0MSzaYAAAgggUxhAFtEAuY0HCCAPEgHyKgMgL1MB8jkHQD4o80EZQD5pBchH9QDZ1gOQjYU2FtrabGszQA5XAMjxLgA5YAogOeIOIIdsAuSYX4AcNA6QJ9H+qQOAAAIIIIAAulBAC3YdZCzdchgggAACCCCAAAIIoISAyi/uuwuAGOpITzhAp310L/3EM1Rt94kC9Hs33ZxNLT42Beg/l6KJE3GivUvv7cKTANDAKPKrj9OHO33SyQFomNRmbrfb7JJTJtmCu2c6mQDVF6QiqdXUxk16QKN7/i3rcIF84YAEkAASQBJA6gyQ3WGX8U0IQAABBBBAAggggAACyG28ABJAAkgCSAAJIAEkASSABJAAkgASQAJIAAkgCSABJIAEkASQABJAAkgCSAAJIAEkASSABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkga9QtRgPNlZgjPPgAAAABJRU5ErkJggg==";
+var APP_ICON_512 = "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";
 
 // src/ui/customer.ts
 init_db();
@@ -15722,7 +15899,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "broadcast-weather-v12";
+var APP_BUILD = "mobile-pwa-v13";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -15772,6 +15949,8 @@ var CONTENT_SECURITY_POLICY = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -15804,6 +15983,11 @@ app.use("*", async (c, next) => {
     c.res.headers.append("Vary", "Cookie");
   }
 });
+app.get("/manifest.webmanifest", (c) => new Response(JSON.stringify(APP_MANIFEST), { headers: { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "no-cache" } }));
+app.get("/sw.js", (c) => new Response(SERVICE_WORKER, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "Service-Worker-Allowed": "/" } }));
+for (const [path, encoded] of [["/app-icon-192.png", APP_ICON_192], ["/app-icon-512.png", APP_ICON_512]]) {
+  app.get(path, () => new Response(Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0)), { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } }));
+}
 app.use("*", async (c, next) => {
   const settings = await loadSettings(c.env);
   c.set("settings", settings);

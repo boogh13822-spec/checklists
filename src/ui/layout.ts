@@ -7,6 +7,7 @@
  */
 import type { Role } from '../types';
 import { escapeHtml } from '../lib/utils';
+import { INSTALL_BUTTON, PWA_CHROME, PWA_JS } from './pwa';
 
 export const APP_NAME = 'باشگاه مشتریان کافه';
 
@@ -252,6 +253,57 @@ export const BASE_STYLES = `
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* Shared responsive primitives; work even while CDN styles are loading. */
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin:0; }
+  main, fieldset, .field, .grid > * { min-width:0; }
+  fieldset { max-width:100%; }
+  img { max-width:100%; height:auto; }
+  button, input, select, textarea { font-family:inherit; }
+  button, a, input, select, textarea { touch-action:manipulation; }
+  .btn { max-width:100%; white-space:normal; text-align:center; }
+  .app-brand { min-width:0; }
+  .app-brand > div:first-child { flex-shrink:0; }
+  .app-brand > div:last-child { min-width:0; }
+  .app-brand .gold-text { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+  .header-actions { display:flex;align-items:center;gap:.5rem;flex-shrink:0; }
+  .table-wrap { max-width:100%;overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; }
+  .table-wrap:focus-visible { outline:2px solid var(--gold);outline-offset:2px; }
+  .table-wrap table { min-width:600px; }
+  .table-wrap td { overflow-wrap:anywhere; }
+  .hint { color:rgba(246,236,221,.65); }
+  .label { color:rgba(246,236,221,.78); }
+  .skip-link { position:fixed;top:-100px;right:1rem;z-index:100;background:#e8b45a;color:#231509;padding:.75rem;border-radius:.75rem; }
+  .skip-link:focus { top:1rem; }
+  .mobile-nav-link { display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:56px;padding:.45rem .2rem;border:0;border-radius:.8rem;background:none;color:rgba(246,236,221,.7);font:inherit;text-decoration:none;cursor:pointer; }
+  .mobile-nav-link span { font-size:10px; }
+  .mobile-nav-link.is-active { background:rgba(232,180,90,.1);color:#e8b45a; }
+  .app-dialog { width:min(480px,calc(100% - 2rem));max-height:calc(100dvh - 2rem);overflow-y:auto;background:#1b120c;color:#f6ecdd;border:1px solid #5d452b;border-radius:1.25rem;padding:1.25rem;overscroll-behavior:contain; }
+  .app-dialog::backdrop { background:rgba(5,3,2,.8);backdrop-filter:blur(4px); }
+  .app-dialog p { font-size:.875rem;line-height:2;margin:.8rem 0; }
+  .dialog-heading { display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1rem; }
+  .dialog-heading h2 { font-size:1rem;font-weight:800;margin:0; }
+  .dialog-footer { border-top:1px solid #493320;margin-top:1rem;padding-top:1rem; }
+  .mobile-menu .nav-item { min-height:44px; }
+  dialog:not([open]) { display:none!important; }
+  .confirm-dialog.modal-backdrop { margin:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;border:0;color:inherit;overflow-y:auto; }
+  .modal-backdrop > div:first-child { max-height:calc(100dvh - 2rem);overflow-y:auto; }
+  .connection-status { position:fixed;bottom:calc(4.5rem + env(safe-area-inset-bottom));left:1rem;right:1rem;border:1px solid #8f6735;border-radius:.8rem;z-index:50;background:#493018;color:#ffe0a3;padding:.7rem 1rem;text-align:center;font-size:.8rem;line-height:1.8; }
+  .app-main { padding-bottom:calc(6rem + env(safe-area-inset-bottom)); }
+  body:has(dialog[open]) { overflow:hidden; }
+  @media(max-width:640px){
+    body { background-attachment:scroll; }
+    header .header-actions .btn { font-size:.72rem;padding:.4rem .55rem; }
+    main { overflow-wrap:anywhere; }
+    .toast { min-width:0;max-width:calc(100vw - 2rem); }
+    .btn,.btn-sm { min-height:44px; }
+    input[type=checkbox],input[type=radio] { min-width:20px;min-height:20px;accent-color:#e8b45a;flex-shrink:0; }
+    .modal-backdrop { padding:1rem;padding-top:max(1rem,env(safe-area-inset-top));padding-bottom:max(1rem,env(safe-area-inset-bottom)); }
+    .field { scroll-margin-block:5rem; }
+    .table-wrap th,.table-wrap td { padding:.7rem!important; }
+  }
+  @media(min-width:1024px){ .app-main { padding-bottom:2rem; } }
+  @media(display-mode:standalone){ body { min-height:100dvh; } header { padding-top:env(safe-area-inset-top); } }
   .scroll-shadow { mask-image: linear-gradient(to left, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 `;
 
@@ -285,6 +337,7 @@ export const CORE_JS = `
   window.parseFaNumber = function (value) {
     var normalized = String(value === undefined || value === null ? '' : value)
       .replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+      .replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
       .replace(/[^0-9-]/g, '');
     var number = Number(normalized);
     return Number.isFinite(number) ? number : 0;
@@ -329,7 +382,7 @@ export const CORE_JS = `
     try {
       response = await fetch(path, init);
     } catch (error) {
-      throw new Error('ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.');
+      throw new Error('ارتباط با سرور برقرار نشد. اگر در حال ثبت بودید، پس از اتصال ابتدا وضعیت همان درخواست را بررسی کنید؛ دوباره‌کاری ممکن است تکراری ثبت شود.');
     }
     var payload = null;
     try { payload = await response.json(); } catch (error) { payload = null; }
@@ -342,7 +395,7 @@ export const CORE_JS = `
         toast('نشست شما منقضی شده است. در حال انتقال به صفحه ورود…', 'error');
         setTimeout(function () {
           var returnTo = window.location.pathname + window.location.search;
-          window.location.href = '/login?expired=1&next=' + encodeURIComponent(returnTo);
+          window.location.href = (window.location.pathname.startsWith('/me') ? '/me/login' : '/login') + '?expired=1&next=' + encodeURIComponent(returnTo);
         }, 900);
       }
       throw new Error(onLoginPage ? (payload.error || 'لطفاً دوباره وارد شوید.') : 'UNAUTHORIZED');
@@ -393,8 +446,10 @@ export const CORE_JS = `
 
   window.confirmAction = function (options) {
     return new Promise(function (resolve) {
-      var wrap = document.createElement('div');
-      wrap.className = 'modal-backdrop';
+      var previousFocus = document.activeElement;
+      var wrap = document.createElement('dialog');
+      wrap.className = 'confirm-dialog modal-backdrop';
+      wrap.setAttribute('aria-label', options.title || 'تأیید عملیات');
       wrap.innerHTML =
         '<div class="modal-panel glass-strong rounded-2xl p-6 w-full max-w-sm">' +
           '<h3 class="text-lg font-bold mb-2">' + escapeHtml(options.title || 'تأیید عملیات') + '</h3>' +
@@ -405,7 +460,16 @@ export const CORE_JS = `
           '</div>' +
         '</div>';
       document.body.appendChild(wrap);
-      function close(result) { wrap.remove(); resolve(result); }
+      wrap.showModal();
+      wrap.querySelector('[data-act="cancel"]').focus();
+      wrap.addEventListener('keydown',function(event){
+        if(event.key!=='Tab')return;
+        var first=wrap.querySelector('[data-act="cancel"]'),last=wrap.querySelector('[data-act="ok"]');
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+      });
+      function close(result) { wrap.close(); wrap.remove(); if(previousFocus && previousFocus.isConnected)previousFocus.focus(); resolve(result); }
+      wrap.addEventListener('cancel',function(event){event.preventDefault();close(false);});
       wrap.addEventListener('click', function (event) {
         if (event.target === wrap) close(false);
         var act = event.target.closest('[data-act]');
@@ -706,7 +770,7 @@ export function appShell(options: ShellOptions): string {
   const desktopNav = items
     .map(
       (item) => `
-        <a href="${item.href}" class="nav-item ${active === item.key ? 'active' : ''}">
+        <a href="${item.href}" aria-current="${active === item.key ? 'page' : 'false'}" class="nav-item ${active === item.key ? 'active' : ''}">
           ${icon(item.icon, 'w-[18px] h-[18px]')}
           <span>${item.label}</span>
           ${active === item.key ? '<span class="me-auto w-1.5 h-1.5 rounded-full bg-gold"></span>' : ''}
@@ -714,16 +778,16 @@ export function appShell(options: ShellOptions): string {
     )
     .join('');
 
-  const mobileNav = items
-    .slice(0, 5)
+  const mobileItems = items.length > 5 ? items.slice(0, 4) : items;
+  const mobileNav = mobileItems
     .map(
       (item) => `
-        <a href="${item.href}" class="flex flex-col items-center justify-center gap-1 py-2 flex-1 rounded-xl ${active === item.key ? 'text-gold bg-gold/10' : 'text-cream/55'}">
+        <a href="${item.href}" aria-current="${active === item.key ? 'page' : 'false'}" class="mobile-nav-link flex flex-col items-center justify-center gap-1 py-2 flex-1 rounded-xl ${active === item.key ? 'text-gold bg-gold/10' : 'text-cream/55'}">
           ${icon(item.icon, 'w-[19px] h-[19px]')}
           <span class="text-[10px] font-medium">${item.label}</span>
         </a>`
     )
-    .join('');
+    .join('') + (items.length > 5 ? `<button type="button" id="mobile-menu-open" aria-haspopup="dialog" aria-controls="mobile-menu" class="mobile-more-open mobile-nav-link ${mobileItems.some(item=>item.key===active)?'':'is-active'}">${icon('menu','w-5 h-5')}<span>بیشتر</span></button>` : '');
 
   return `<!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -731,6 +795,7 @@ export function appShell(options: ShellOptions): string {
   ${head(title, cafeName)}
 </head>
 <body class="min-h-screen antialiased">
+  <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
   <div id="toast-host" class="fixed z-[80] top-4 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 md:top-auto md:bottom-6 flex flex-col gap-2 items-center md:items-start pointer-events-none"></div>
 
   <div class="flex min-h-screen">
@@ -738,7 +803,7 @@ export function appShell(options: ShellOptions): string {
       showNav
         ? `<aside class="hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
             <div class="p-5 border-b border-white/10">
-              <a href="/" class="flex items-center gap-3 group">
+              <a href="/" class="app-brand flex items-center gap-3 group">
                 <div class="w-11 h-11 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:scale-105 transition">
                   ${icon('coffee', 'w-6 h-6')}
                 </div>
@@ -766,6 +831,7 @@ export function appShell(options: ShellOptions): string {
                   <div class="text-[10px] text-cream/45">${role === 'admin' ? 'مدیر اصلی' : role === 'staff' ? 'کارمند' : 'مشتری'}</div>
                 </div>
               </div>
+              ${INSTALL_BUTTON}
               <button type="button" onclick="logout()" class="nav-item w-full text-rose-300/80 hover:text-rose-200 hover:bg-rose-500/10">
                 ${icon('logout', 'w-[18px] h-[18px]')}
                 <span>خروج از حساب</span>
@@ -778,7 +844,7 @@ export function appShell(options: ShellOptions): string {
     <div class="flex-1 min-w-0 flex flex-col">
       <header class="lg:hidden sticky top-0 z-40 glass-strong border-b border-white/10">
         <div class="flex items-center justify-between px-4 py-3">
-          <a href="/" class="flex items-center gap-2.5">
+          <a href="/" class="app-brand flex items-center gap-2.5">
             <div class="w-9 h-9 rounded-xl gold-bg text-coffee-950 flex items-center justify-center">
               ${icon('coffee', 'w-5 h-5')}
             </div>
@@ -787,35 +853,43 @@ export function appShell(options: ShellOptions): string {
               <div class="text-[10px] text-cream/45">${role === 'admin' ? 'پنل مدیریت' : role === 'staff' ? 'پنل کارمند' : 'باشگاه من'}</div>
             </div>
           </a>
-          <button type="button" onclick="logout()" class="btn btn-ghost btn-sm text-rose-300/80">
+          <div class="header-actions">${INSTALL_BUTTON}<button type="button" onclick="logout()" class="btn btn-ghost btn-sm text-rose-300/80">
             ${icon('logout', 'w-4 h-4')}
             <span>خروج</span>
-          </button>
+          </button></div>
         </div>
       </header>
 
-      <main class="flex-1 pb-24 lg:pb-8">
+      <main id="main-content" tabindex="-1" class="app-main flex-1 pb-24 lg:pb-8">
         ${body}
       </main>
 
       ${
         showNav
           ? `<nav class="lg:hidden fixed bottom-0 inset-x-0 z-40 glass-strong border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
-              <div class="flex items-stretch px-2">${mobileNav}</div>
+              <div class="mobile-nav-items flex items-stretch px-2">${mobileNav}</div>
             </nav>`
           : ''
       }
     </div>
   </div>
 
+  ${PWA_CHROME}
   <script>${CORE_JS}</script>
+  ${showNav ? `<dialog id="mobile-menu" class="app-dialog mobile-menu" aria-labelledby="mobile-menu-title"><div class="dialog-heading"><h2 id="mobile-menu-title">همهٔ بخش‌ها</h2><button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('mobile-menu').close()">بستن</button></div><nav aria-label="همهٔ بخش‌های حساب">${desktopNav}</nav><div class="dialog-footer">${INSTALL_BUTTON}</div></dialog>` : ''}
   <script>
+    var mobileMenuOpen=document.querySelector('.mobile-more-open');
+    if(mobileMenuOpen)mobileMenuOpen.addEventListener('click',function(){document.getElementById('mobile-menu').showModal();});
+    document.querySelectorAll('#mobile-menu a').forEach(function(link){link.addEventListener('click',function(){document.getElementById('mobile-menu').close();});});
+    // Install control inside the menu hands focus to the install dialog, never stacks modal backdrops.
+    document.querySelectorAll('#mobile-menu .app-install-open').forEach(function(button){button.addEventListener('click',function(){document.getElementById('mobile-menu').close();});});
     async function logout() {
-      try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) {}
+      try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) { toast('خروج تأیید نشد؛ اتصال را بررسی کنید و دوباره خروج را بزنید.', 'error'); return; }
       window.location.href = '${role === 'customer' ? '/me' : '/login'}';
     }
   </script>
   ${scripts ? `<script>${scripts}</script>` : ''}
+  <script>${PWA_JS}</script>
 </body>
 </html>`;
 }
@@ -834,12 +908,13 @@ export function publicShell(options: {
   ${head(title, cafeName)}
 </head>
 <body class="min-h-screen antialiased flex flex-col">
+  <a class="skip-link" href="#main-content">رفتن به محتوای اصلی</a>
   <div id="toast-host" class="fixed z-[80] top-4 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 md:top-auto md:bottom-6 flex flex-col gap-2 items-center md:items-start pointer-events-none"></div>
 
   <header class="sticky top-0 z-40">
     <div class="glass-strong border-b border-white/10">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <a href="/" class="flex items-center gap-3 group">
+        <a href="/" class="app-brand flex items-center gap-3 group">
           <div class="w-10 h-10 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:rotate-6 transition">
             ${icon('coffee', 'w-5 h-5')}
           </div>
@@ -848,7 +923,8 @@ export function publicShell(options: {
             <div class="text-[10px] text-cream/45">باشگاه مشتریان</div>
           </div>
         </a>
-        <nav class="flex items-center gap-2">
+        <nav class="header-actions flex items-center gap-2" aria-label="ورود و نصب">
+          ${INSTALL_BUTTON}
           <a href="/login" class="btn btn-ghost btn-sm text-cream/60 hover:text-gold">
             ${icon('shield', 'w-4 h-4')}
             <span>ورود</span>
@@ -858,7 +934,7 @@ export function publicShell(options: {
     </div>
   </header>
 
-  <main class="flex-1">${body}</main>
+  <main id="main-content" tabindex="-1" class="flex-1">${body}</main>
 
   <footer class="border-t border-white/10 mt-10">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-cream/30">
@@ -873,8 +949,10 @@ export function publicShell(options: {
     </div>
   </footer>
 
+  ${PWA_CHROME}
   <script>${CORE_JS}</script>
   ${scripts ? `<script>${scripts}</script>` : ''}
+  <script>${PWA_JS}</script>
 </body>
 </html>`;
 }
@@ -884,6 +962,11 @@ function head(title: string, cafeName: string): string {
   return `<meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0705" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/app-icon-192.png?v=13" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="باشگاه کافه" />
   <meta name="description" content="باشگاه مشتریان ${escapeHtml(cafeName)} — امتیاز، تخفیف و هدیه" />
   <meta name="robots" content="noindex, nofollow" />
   <title>${escapeHtml(title)} | ${escapeHtml(cafeName)}</title>

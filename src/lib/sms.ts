@@ -577,8 +577,11 @@ export async function fetchWeather(
 
     const payload = (await response.json()) as OpenWeatherResponse;
     const weather = payload.weather?.[0];
-    const conditionId = weather?.id ?? 800;
-    const temp = Math.round(Number(payload.main?.temp) || 0);
+    if (!weather || !Number.isInteger(weather.id) || weather.id < 200 || weather.id > 804 || typeof payload.main?.temp !== 'number' || !Number.isFinite(payload.main.temp) || payload.main.temp < -100 || payload.main.temp > 70) {
+      throw new Error('پاسخ سرویس هواشناسی معتبر نیست');
+    }
+    const conditionId = weather.id;
+    const temp = Math.round(payload.main.temp);
     const info = classifyWeather(conditionId, temp);
 
     return {
