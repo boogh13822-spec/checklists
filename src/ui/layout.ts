@@ -736,6 +736,7 @@ const NAV_ITEMS = {
     { href: '/admin/fallback', label: 'میز پیام‌ها', icon:'chat',key:'messages' },
     { href: '/admin/sms', label: 'گزارش پیامک‌ها', icon: 'chat', key: 'sms' },
     { href: '/admin/logs', label: 'اقدامات مدیران', icon: 'clock', key: 'logs' },
+    { href:'/admin/launch',label:'راه‌اندازی و انتشار',icon:'shield',key:'launch' },
     { href: '/admin/system', label: 'بررسی دیتابیس', icon: 'shield', key: 'system' },
   ],
   staff: [

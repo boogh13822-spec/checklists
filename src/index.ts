@@ -67,7 +67,7 @@ import {
   registerCustomer,
   voidInvoice,
 } from './lib/db';
-import { coerceSmsProvider, loadMenuItems, loadSettings, saveSetting, saveSettings } from './lib/settings';
+import { coerceSmsProvider, loadMenuItems, loadSettings, loadAdminSettings, saveSetting, saveSettings } from './lib/settings';
 import { fetchSmsCredit, fetchWeather, renderSms, sendSms, weatherSummary } from './lib/sms';
 import {
   dispatchCron,
@@ -110,6 +110,7 @@ import {
 } from './lib/utils';
 
 import { errorPage } from './ui/layout';
+import {launchPage} from './ui/launch';
 import { APP_MANIFEST, SERVICE_WORKER } from './ui/pwa';
 import { APP_ICON_192, APP_ICON_512 } from './ui/app-icons';
 import {
@@ -139,7 +140,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'birthday-scheduler-v14';
+const APP_BUILD = 'admin-release-v15';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -336,6 +337,7 @@ app.use('/api/admin/fallback/send', loginBodyLimit);
 app.use('/api/staff/customers', loginBodyLimit);
 app.use('/api/admin/staff', loginBodyLimit);
 app.use('/api/admin/staff/:id', loginBodyLimit);
+app.use('/api/admin/settings',bodyLimit({maxSize:512*1024,onError:(c)=>fail(c,'حجم تنظیمات بیش از ۵۱۲ کیلوبایت است.',413,'BODY_TOO_LARGE')}));
 
 /* --------------------------------------------------------------------------
  *  محدودسازی نرخ عمومی API
@@ -387,6 +389,12 @@ app.use('*', async (c, next) => {
     return c.html(errorPage(403, 'مجوز این بخش برای شما فعال نیست؛ با مدیر تماس بگیرید.', c.get('settings').cafe_name),403);
   }
   await next();
+});
+
+app.get('/admin/launch',requirePageRole('admin'),(c)=>c.html(launchPage(c.get('settings'),c.get('user')!.name,APP_BUILD)));
+app.get('/api/admin/launch',requireApiRole('admin'),async(c)=>{
+  const {launchChecks}=await import('./lib/readiness');
+  return ok(c,await launchChecks(c.env,c.req.url,DEFAULT_PASSWORD_HASHES));
 });
 
 app.get('/admin/system', requirePageRole('admin'), async (c) => {
@@ -683,9 +691,8 @@ app.get('/admin', requirePageRole('admin'), async (c) => {
   const defaultPassword = DEFAULT_PASSWORD_HASHES.includes(credentialRow?.password_hash ?? '');
 
   const hasWeatherKey = !!(c.env.OPENWEATHER_API_KEY || settings.weather_api_key);
-  const weather = hasWeatherKey
-    ? await fetchWeather(c.env, settings)
-    : {
+  // Opening the dashboard must not wait up to ten seconds for an optional provider.
+  const weather = {
         ok: false,
         city: settings.cafe_city,
         temp: 0,
@@ -694,7 +701,7 @@ app.get('/admin', requirePageRole('admin'), async (c) => {
         label: '',
         advice: '',
         emoji: '',
-        error: 'کلید API هواشناسی تنظیم نشده است',
+        error: hasWeatherKey?'برای دریافت هوای زنده، بررسی آب‌وهوا را بزنید.':'کلید API هواشناسی تنظیم نشده است',
       };
 
   return c.html(
@@ -841,9 +848,9 @@ app.get('/admin/invoices', requirePageRole('admin'), async (c) => {
 });
 
 app.get('/admin/settings', requirePageRole('admin'), async (c) => {
-  const settings = c.get('settings');
+  const snapshot=await loadAdminSettings(c.env);
+  const {settings,menu,revision}=snapshot;
   const user = c.get('user')!;
-  const menu = await loadMenuItems(c.env);
   const tz = resolveTimeZone(c.env);
   const day = zonedDayRange(tz);
 
@@ -860,7 +867,7 @@ app.get('/admin/settings', requirePageRole('admin'), async (c) => {
     adminSettingsPage({
       settings,
       userName: user.name,
-      menu,
+      menu,revision,
       smsToday: { sent: smsRow?.sent ?? 0, failed: smsRow?.failed ?? 0 },
     })
   );
@@ -2469,8 +2476,7 @@ app.get('/api/admin/fallback/history', requireApiRole('admin'), async (c) => {
 });
 
 app.get('/api/admin/settings', requireApiRole('admin'), async (c) => {
-  const settings = c.get('settings');
-  const menu = await loadMenuItems(c.env);
+  const {settings,menu,revision}=await loadAdminSettings(c.env);
   // کلیدهای حساس هرگز از API برنمی‌گردند؛ فقط وجودشان اعلام می‌شود.
   const { sms_api_key, weather_api_key, ...safeSettings } = settings;
   return ok(c, {
@@ -2479,7 +2485,7 @@ app.get('/api/admin/settings', requireApiRole('admin'), async (c) => {
       has_sms_api_key: sms_api_key.trim().length > 0,
       has_weather_api_key: weather_api_key.trim().length > 0,
     },
-    menu,
+    menu,revision,
   });
 });
 
@@ -2492,6 +2498,14 @@ app.put('/api/admin/settings', requireApiRole('admin'), async (c) => {
   }
 
   if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(c, 'تنظیمات نامعتبر است.', 400, 'BAD_JSON');
+  if(body.expectedRevision!==undefined&&(typeof body.expectedRevision!=='string'||!/^(initial|[a-f0-9-]{36})$/.test(body.expectedRevision)))return fail(c,'نسخهٔ تنظیمات نامعتبر است؛ صفحه را بازخوانی کنید.',400,'INVALID_SETTINGS_REVISION');
+  for(const key of ['redeem_enabled','otp_login_enabled','require_shift','sms_enabled'])if(body[key]!==undefined&&body[key]!==0&&body[key]!==1)return fail(c,'سوئیچ تنظیمات باید صفر یا یک باشد.',400,'INVALID_SETTINGS');
+  for(const [key,min,max] of [['redeem_points',1,10000000],['redeem_value',1000,100000000],['redeem_expiry_days',1,365],['referral_reward_points',0,1000000],['churn_grace_days',0,60],['churn_min_visits',1,100],['birthday_coupon_percent',1,100]] as const){if(body[key]!==undefined&&(typeof body[key]!=='number'||!Number.isSafeInteger(body[key])||Number(body[key])<min||Number(body[key])>max))return fail(c,'مقدار عددی تنظیمات نامعتبر یا خارج از محدوده است؛ هیچ تغییری ذخیره نشد.',400,'INVALID_SETTINGS');}
+  for(const [key,max] of [['cafe_name',60],['cafe_city',60],['sms_sender',30],['sms_api_key',300],['weather_api_key',200]] as const)if(body[key]!==undefined&&(typeof body[key]!=='string'||String(body[key]).length>max||/[\u0000-\u001f<>]/.test(String(body[key]))||(['cafe_name','cafe_city'].includes(key)&&!String(body[key]).trim())))return fail(c,'نام کافه، شهر یا مقدار اتصال سرویس نامعتبر است.',400,'INVALID_SETTINGS');
+  if(body.sms_provider!==undefined&&!['console','smsir','kavenegar'].includes(String(body.sms_provider)))return fail(c,'ارائه‌دهندهٔ پیامک نامعتبر است.',400,'INVALID_SETTINGS');
+  for(const key of ['clear_sms_api_key','clear_weather_api_key'])if(body[key]!==undefined&&typeof body[key]!=='boolean')return fail(c,'تأیید حذف کلید نامعتبر است.',400,'INVALID_SETTINGS');
+  if(body.tiers!==undefined&&(!body.tiers||typeof body.tiers!=='object'||Array.isArray(body.tiers)||Object.keys(body.tiers).sort().join(',')!=='gold,silver,vip'||Object.values(body.tiers).some(value=>typeof value!=='number'||!Number.isSafeInteger(value)||value<1||value>100000000)))return fail(c,'هر سه آستانهٔ سطح را با عدد صحیح معتبر وارد کنید.',400,'INVALID_TIERS');
+  if(body.sms_templates!==undefined&&(!body.sms_templates||typeof body.sms_templates!=='object'||Array.isArray(body.sms_templates)||Object.entries(body.sms_templates).some(([key,value])=>!['welcome','invoice','birthday','churn','weather','otp','redeem'].includes(key)||typeof value!=='string'||!value.trim()||value.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value))))return fail(c,'قالب پیام باید متن غیرخالی حداکثر ۱۰۰۰ کاراکتر با نوع معتبر باشد.',400,'INVALID_TEMPLATES');
   if (body.tier_labels !== undefined) {
     const labels = body.tier_labels;
     if (!labels || typeof labels !== 'object' || Array.isArray(labels) ||
@@ -2604,7 +2618,7 @@ app.put('/api/admin/settings', requireApiRole('admin'), async (c) => {
     if (body.sms_templates && typeof body.sms_templates === 'object') {
       const templates = body.sms_templates as Record<string, unknown>;
       const keys = ['welcome', 'invoice', 'birthday', 'churn', 'weather', 'otp', 'redeem'] as const;
-      const current = c.get('settings').sms_templates;
+      const current = (await loadSettings(c.env,true)).sms_templates;
       const next: Record<string, string> = { ...current };
       for (const key of keys) {
         if (templates[key] !== undefined) {
@@ -2629,14 +2643,15 @@ app.put('/api/admin/settings', requireApiRole('admin'), async (c) => {
       stage('menu_items', menu);
     }
 
-    await saveSettings(c.env, updates);
+    const revision=await saveSettings(c.env,updates,body.expectedRevision as string|undefined);
     await audit(c, 'settings_update', {
       targetType: 'settings',
       details: 'تنظیمات باشگاه به‌روزرسانی شد.' + (body.points_mode !== undefined || body.invoice_points !== undefined || body.visit_points !== undefined || body.currency_unit !== undefined || body.points_per_currency !== undefined ? ` سیاست امتیاز: ${body.points_mode ?? c.get('settings').points_mode}؛ ثابت فاکتور: ${body.invoice_points ?? c.get('settings').invoice_points}؛ روزانه: ${body.visit_points ?? c.get('settings').visit_points}؛ هر ${body.currency_unit ?? c.get('settings').currency_unit} تومان: ${body.points_per_currency ?? c.get('settings').points_per_currency} امتیاز.` : ''),
     });
 
-    return ok(c, { saved: true });
+    return ok(c, { saved: true,revision });
   } catch (error) {
+    if(error instanceof Error&&error.message==='SETTINGS_CONFLICT')return fail(c,'تنظیمات در تب یا دستگاه دیگری تغییر کرده است. پیش‌نویس شما حفظ شد؛ قبل از ذخیره، نسخهٔ تازه را در تب دیگری باز و مقایسه کنید.',409,'SETTINGS_CONFLICT');
     console.error('settings update failed:', error);
     return fail(c, 'خطا در ذخیره تنظیمات.', 500, 'DB_ERROR');
   }
@@ -2648,6 +2663,9 @@ app.post('/api/admin/jobs/:job', requireApiRole('admin'), async (c) => {
     return fail(c, 'جاب مورد نظر وجود ندارد.', 404, 'UNKNOWN_JOB');
   }
 
+  const {dbRateLimit}=await import('./lib/otp');const rate=await dbRateLimit(c.env.DB,'admin:job:'+c.get('user')!.uid+':'+job,3,60);
+  if(!rate)return fail(c,'کنترل امن اجرای کار در دسترس نیست.',503,'RATE_LIMIT_UNAVAILABLE');
+  if(!rate.allowed)return fail(c,'حداکثر سه اجرای دستی از هر کار در دقیقه؛ وضعیت قبلی را بررسی کنید.',429,'RATE_LIMITED');
   const settings = await loadSettings(c.env, true);
   const result = await runJobByName(c.env, settings, job, true);
   return ok(c, result);

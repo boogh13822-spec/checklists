@@ -230,15 +230,26 @@ export async function saveSetting(env: Bindings, key: string, value: unknown): P
   invalidateSettingsCache();
 }
 
-/** Save one admin form atomically, within D1's 100-bound-parameter limit. */
-export async function saveSettings(env: Bindings, values: Record<string, unknown>): Promise<void> {
-  const entries = Object.entries(values);
-  if (!entries.length) return;
-  if (entries.length > 50) throw new Error('TOO_MANY_SETTINGS');
-  await env.DB.prepare(`INSERT INTO settings(key,value) VALUES ${entries.map(() => '(?,?)').join(',')}
+/** One coherent admin snapshot; DB errors MUST NOT become editable factory defaults. */
+export async function loadAdminSettings(env:Bindings):Promise<{settings:AppSettings;menu:MenuItem[];revision:string}>{
+  const rows=await env.DB.prepare('SELECT key, value FROM settings').all<{key:string;value:string}>();
+  const raw:Record<string,unknown>={};
+  for(const row of rows.results??[])raw[row.key]=safeJsonParse<unknown>(row.value,row.value);
+  return {settings:coerceSettings(raw),menu:normalizeMenu(raw.menu_items),revision:typeof raw.admin_settings_revision==='string'?raw.admin_settings_revision:'initial'};
+}
+
+/** Atomic compare-and-save under D1's write lock; no new table or migration. */
+export async function saveSettings(env: Bindings, values: Record<string, unknown>, expectedRevision?:string): Promise<string> {
+  const entries = Object.entries(values).filter(([key])=>key!=='admin_settings_revision');
+  const revision=crypto.randomUUID();entries.push(['admin_settings_revision',revision]);
+  if (entries.length > 49) throw new Error('TOO_MANY_SETTINGS');
+  const source=entries.map(()=>'(?,?)').join(',');
+  const result=await env.DB.prepare(`WITH input(key,value) AS (VALUES ${source}) INSERT INTO settings(key,value) SELECT key,value FROM input
+    WHERE ${expectedRevision===undefined?'1':"COALESCE((SELECT json_extract(value,'$') FROM settings WHERE key='admin_settings_revision'),'initial')=?"}
     ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
-    .bind(...entries.flatMap(([key, value]) => [key, JSON.stringify(value ?? null)])).run();
-  invalidateSettingsCache();
+    .bind(...entries.flatMap(([key,value])=>[key,JSON.stringify(value??null)]),...(expectedRevision===undefined?[]:[expectedRevision])).run();
+  if(!result.meta.changes)throw Error('SETTINGS_CONFLICT');
+  invalidateSettingsCache();return revision;
 }
 
 /** حذف یک تنظیم */
@@ -261,7 +272,11 @@ export async function loadMenuItems(env: Bindings): Promise<MenuItem[]> {
     .bind('menu_items')
     .first<{ value: string }>();
 
-  const items = safeJsonParse<MenuItem[]>(row?.value ?? null, DEFAULT_MENU_ITEMS);
+  return normalizeMenu(safeJsonParse<unknown>(row?.value??null,DEFAULT_MENU_ITEMS));
+}
+
+function normalizeMenu(value:unknown):MenuItem[]{
+  const items=value as MenuItem[];
   if (!Array.isArray(items) || items.length === 0) return DEFAULT_MENU_ITEMS;
 
   return items

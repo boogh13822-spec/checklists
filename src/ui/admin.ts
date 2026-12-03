@@ -134,9 +134,9 @@ export function adminDashboardPage(input: {
     .join('');
 
   const jobs: Array<{ key: string; title: string; desc: string; iconName: string }> = [
-    { key: 'churn', title: 'پیش‌بینی ریزش', desc: 'پیامک دلتنگی', iconName: 'trending' },
+    { key: 'churn', title: 'یادآوری دیدار', desc: 'بررسی مشتریان واجد شرایط', iconName: 'trending' },
     { key: 'birthday', title: 'تبریک تولد', desc: 'کد تخفیف اختصاصی', iconName: 'gift' },
-    { key: 'weather', title: 'آب‌وهوا', desc: 'پیامک روزانه', iconName: 'sun' },
+    { key: 'weather', title: 'آب‌وهوا', desc: 'آماده‌سازی پیام مطابق روش ذخیره‌شده', iconName: 'sun' },
     { key: 'maintenance', title: 'نگهداری', desc: 'بازمحاسبه و پاک‌سازی', iconName: 'refresh' },
     { key: 'monthly', title: 'گزارش ماهانه', desc: 'برای ادمین‌ها', iconName: 'chart' },
   ];
@@ -154,7 +154,7 @@ export function adminDashboardPage(input: {
             ${run && run.at ? `آخرین اجرا: ${formatJalaliDateTime(run.at)}` : job.desc}
           </div>
         </div>
-        <button type="button" data-job="${job.key}" class="run-job btn btn-ghost btn-sm !px-2.5" title="اجرای دستی">
+        <button type="button" data-job="${job.key}" class="run-job btn btn-ghost btn-sm !px-2.5" title="اجرای دستی"><span>اجرا</span>
           ${icon('refresh', 'w-3.5 h-3.5')}
         </button>
       </div>`;
@@ -167,7 +167,7 @@ export function adminDashboardPage(input: {
       title: 'داشبورد',
       subtitle: `امروز ${todayLabel} — ${monthLabel}`,
       iconName: 'chart',
-      actions: `<a href="/staff" class="btn btn-primary btn-sm">${icon('receipt', 'w-4 h-4')} ثبت فاکتور</a>
+      actions: `<a href="/admin/launch" class="btn btn-ghost btn-sm">${icon('shield','w-4 h-4')} راه‌اندازی و انتشار</a><a href="/staff" class="btn btn-primary btn-sm">${icon('receipt', 'w-4 h-4')} ثبت فاکتور</a>
         <a href="/admin/settings" class="btn btn-ghost btn-sm">${icon('settings', 'w-4 h-4')} تنظیمات</a>`,
     })}
 
@@ -262,9 +262,9 @@ export function adminDashboardPage(input: {
                 </div>`
               : `<div class="text-center py-6">
                   <div class="text-4xl mb-3 opacity-40">🌤️</div>
-                  <div class="text-[12px] font-medium mb-1.5">آب‌وهوا فعال نیست</div>
+                  <div class="text-[12px] font-medium mb-1.5">آب‌وهوا؛ بررسی در صورت نیاز</div>
                   <p class="text-[10.5px] text-cream/40 leading-6 mb-4">${escapeHtml(weather.error ?? 'کلید API را تنظیم کنید')}</p>
-                  <a href="/admin/settings" class="btn btn-ghost btn-sm">${icon('settings', 'w-3.5 h-3.5')} پیکربندی</a>
+                  <button id="dashboard-weather-check" type="button" class="btn btn-ghost btn-sm">بررسی آب‌وهوا</button><p id="dashboard-weather-result" class="hint whitespace-pre-line" role="status"></p>
                 </div>`
           }
         </div>`,
@@ -301,9 +301,9 @@ export function adminDashboardPage(input: {
       ${panel({
         title: 'جاب‌های خودکار',
         iconName: 'refresh',
-        body: `<div>${jobsHtml}</div>
+        body: `<div>${jobsHtml}</div><p id="job-run-result" class="hint px-4 py-3" role="status" aria-live="polite">نتیجهٔ اجرای دستی اینجا نمایش داده می‌شود.</p>
           <div class="px-4 py-3 text-[9.5px] text-cream/30 leading-5 border-t border-white/5">
-            جاب‌ها طبق زمان‌بندی Cron اجرا می‌شوند. اجرای دستی برای تست است و ممکن است پیامک تکراری ارسال نکند.
+            اجرای خودکار فقط با Cron فعال است. اجرای دستی از تنظیمات ذخیره‌شده استفاده می‌کند؛ آماده‌سازی ادمین با تحویل به مشتری متفاوت است. وضعیت صف را در میز پیام‌ها بررسی کنید.
           </div>`,
       })}
     </div>
@@ -341,15 +341,18 @@ export function adminDashboardPage(input: {
     async function check(){try{var data=await api('/api/admin/system/checks');$('#financial-checks-state').textContent=data.corrections.length?'اصلاح نیمه‌کاره نیازمند بررسی مدیر است.':'اصلاح نیمه‌کاره‌ای در بررسی فعلی پیدا نشد.';var box=$('#financial-checks-items');box.textContent='';data.corrections.forEach(function(item){var b=document.createElement('button');b.className='btn btn-ghost btn-sm';b.textContent='بررسی و تکمیل #'+fa(item.original_id)+' ← #'+fa(item.replacement_id);b.addEventListener('click',async function(){if(!await confirmAction({title:'تکمیل اصلاح متوقف‌شده',message:'اصل فاکتور #'+item.original_id+' با مبلغ '+moneyFa(item.old_amount)+' باطل و جایگزین #'+item.replacement_id+' با مبلغ '+moneyFa(item.new_amount)+' حفظ شود؟ این کار روی امتیاز و گزارش صندوق بسته هم اثر می‌گذارد.',confirmText:'تأیید و تکمیل'}))return;setLoading(b,true);try{await api('/api/admin/invoices/'+item.original_id+'/complete-correction',{method:'POST',body:{confirm:true,allowClosedShift:true}});toast('اصلاح تکمیل شد؛ صفحه را برای تازه‌شدن آمار بازخوانی کنید.','success');await check();}catch(e){toast(e.message,'error');}finally{setLoading(b,false);}});box.appendChild(b);});}catch{ $('#financial-checks-state').textContent='بررسی انجام نشد؛ صفحه را بازخوانی کنید. این به معنی سالم‌بودن همهٔ داده‌ها نیست.';}}
     check();
   })();
+  (function(){var b=document.getElementById('dashboard-weather-check');if(b)b.addEventListener('click',async function(){setLoading(b,true);try{var r=await api('/api/admin/weather');document.getElementById('dashboard-weather-result').textContent=r.message;}catch(e){document.getElementById('dashboard-weather-result').textContent=e.message;}finally{setLoading(b,false);}});})();
   (function () {
     $$('.run-job').forEach(function (button) {
       button.addEventListener('click', async function () {
         var job = button.dataset.job;
+        if(!await confirmAction({title:'اجرای دستی کار خودکار',message:'این کار از تنظیمات ذخیره‌شده استفاده می‌کند و بسته به نوع کار ممکن است کوپن بسازد یا پیام آماده/ارسال کند. در حالت SMS ممکن است هزینه داشته باشد. اجرا شود؟',confirmText:'بله، اجرا شود'}))return;
         setLoading(button, true, '');
         try {
           var result = await api('/api/admin/jobs/' + encodeURIComponent(job), { method: 'POST' });
+          document.getElementById('job-run-result').textContent=result.message+' — برای آخرین وضعیت صف، میز پیام‌ها را باز کنید؛ آمار صفحه با بازخوانی تازه می‌شود.';
           toast(result.message, result.ok ? 'success' : 'error');
-          setTimeout(function () { window.location.reload(); }, 1400);
+          setLoading(button,false);
         } catch (error) {
           toast(error.message, 'error');
           setLoading(button, false);

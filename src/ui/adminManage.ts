@@ -115,6 +115,7 @@ export function adminSettingsPage(input: {
   settings: AppSettings;
   userName: string;
   menu: MenuItem[];
+  revision?:string;
   smsToday: { sent: number; failed: number };
 }): string {
   const { settings, userName, menu, smsToday } = input;
@@ -160,7 +161,7 @@ export function adminSettingsPage(input: {
   }).join('');
 
   const body = `
-  <div class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+  <div id="settings-editor" class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
     ${pageHeader({
       title: 'تنظیمات باشگاه',
       subtitle: 'متن پیامک‌ها، نسبت امتیازدهی، منو و اتصال سرویس‌ها',
@@ -168,6 +169,7 @@ export function adminSettingsPage(input: {
       actions: `<button type="button" id="save-settings" class="btn btn-primary btn-sm">${icon('check', 'w-4 h-4')} ذخیره تغییرات</button>`,
     })}
 
+    <div class="glass rounded-2xl p-4 mb-4"><p id="settings-save-state" class="hint" role="status" aria-live="polite">تغییر ذخیره‌نشده‌ای ندارید.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p><p class="hint">ذخیرهٔ اصلی، اطلاعات کافه، امتیازها، قالب‌ها و منو را ذخیره می‌کند؛ بخش پیام‌های ادمین دکمهٔ ذخیرهٔ جدا دارد.</p><a href="/admin/launch" class="btn btn-ghost btn-sm mt-2">راهنمای راه‌اندازی و بررسی انتشار</a></div>
     <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-5">
       ${[
         { href: '#general', label: 'اطلاعات کافه', iconName: 'coffee' },
@@ -524,6 +526,14 @@ export function adminSettingsPage(input: {
       }, {})
     )};
     var menuItems = ${jsonForScript(menu)};
+    var settingsRevision=${jsonForScript(input.revision??'initial')},saving=false,baseline='';
+    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
+    function draft(){return JSON.stringify({fields:fields().map(function(el){return [el.id||el.name,el.type==='checkbox'||el.type==='radio'?el.checked:el.value];}),menu:menuItems});}
+    function savedState(){document.getElementById('settings-save-state').textContent=saving?'در حال ذخیره؛ لطفاً صبر کنید…':draft()!==baseline?'تغییر ذخیره‌نشده دارید؛ برای اعمال، ذخیره را بزنید.':'همهٔ تغییرات این فرم ذخیره شده‌اند.';}
+    window.addEventListener('beforeunload',function(event){if(draft()!==baseline){event.preventDefault();event.returnValue='';}});
+    document.getElementById('settings-editor').addEventListener('input',function(){setTimeout(savedState,0);});
+    document.getElementById('settings-editor').addEventListener('change',function(){setTimeout(savedState,0);});
+    document.getElementById('settings-editor').addEventListener('click',function(){setTimeout(savedState,0);});
 
     function smsParts(text) {
       var len = text.length;
@@ -680,9 +690,12 @@ export function adminSettingsPage(input: {
     updatePointsPreview();
 
     async function saveSettings() {
+      if(saving)return;
+      document.getElementById('settings-save-error').textContent='';
       var buttons = ['save-settings', 'save-settings-bottom'];
       buttons.forEach(function (id) { setLoading(document.getElementById(id), true, ''); });
       var payload = {
+        expectedRevision:settingsRevision,
         cafe_name: $('#cafe_name').value.trim(),
         cafe_city: $('#cafe_city').value.trim(),
         points_mode: currentMode(),
@@ -727,8 +740,10 @@ export function adminSettingsPage(input: {
           return { name: item.name.trim(), price: Number(item.price) || 0, category: (item.category || '').trim() };
         })
       };
+      saving=true;var locked=Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea,#settings-editor button')).filter(function(el){return !el.closest('#fallback')&&!buttons.includes(el.id);}).map(function(el){var state={el:el,disabled:el.disabled};el.disabled=true;return state;});savedState();
       try {
-        await api('/api/admin/settings', { method: 'PUT', body: payload });
+        var result=await api('/api/admin/settings', { method: 'PUT', body: payload });
+        settingsRevision=result.revision||settingsRevision;
         // بعد از ذخیره، مقدار کلید از صفحه پاک می‌شود تا دوباره در HTML قرار نگیرد
         ['sms_api_key', 'weather_api_key'].forEach(function (id) {
           var input = document.getElementById(id);
@@ -737,11 +752,17 @@ export function adminSettingsPage(input: {
             input.placeholder = 'کلید ذخیره شده است — برای تغییر، مقدار جدید را وارد کنید';
           }
         });
+        ['clear-sms-key','clear-weather-key'].forEach(function(id){var el=document.getElementById(id);if(el){el.checked=false;}});
+        if(payload.clear_sms_api_key)$('#sms_api_key').placeholder='کلیدی در دیتابیس ذخیره نشده است؛ Secret ورکر در صورت وجود اولویت دارد';
+        if(payload.clear_weather_api_key)$('#weather_api_key').placeholder='کلیدی در دیتابیس ذخیره نشده است؛ Secret ورکر در صورت وجود اولویت دارد';
+        baseline=draft();
         document.dispatchEvent(new Event('sms-settings-saved'));
         toast('تنظیمات با موفقیت ذخیره شد.', 'success');
       } catch (error) {
+        document.getElementById('settings-save-error').textContent=error.message;
         toast(error.message, 'error');
       } finally {
+        locked.forEach(function(state){state.el.disabled=state.disabled;});saving=false;savedState();
         buttons.forEach(function (id) { setLoading(document.getElementById(id), false); });
       }
     }
@@ -789,6 +810,7 @@ export function adminSettingsPage(input: {
         setLoading(btn, false);
       }
     });
+    baseline=draft();savedState();
   })();
   `;
 

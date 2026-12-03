@@ -36,7 +36,7 @@ export function landingPage(settings: AppSettings): string {
     {
       icon: 'gift',
       title: 'هدیه تولد',
-      desc: `در روز تولدت یک کد تخفیف ${birthday} درصدی اختصاصی برایت پیامک می‌شود.`,
+      desc: `با ثبت تاریخ تولد و رضایت دریافت پیام، امکان دریافت کد تخفیف ${birthday} درصدی تولد را داری.`,
     },
     {
       icon: 'users',
@@ -78,7 +78,7 @@ export function landingPage(settings: AppSettings): string {
         </a>
 
         <p class="mt-3 text-[11px] text-cream/35">
-          کمتر از یک دقیقه · فقط نام، شماره موبایل و تاریخ تولد
+          ثبت‌نام ساده · نام و شماره موبایل؛ تاریخ تولد اختیاری است
         </p>
 
         <a href="/me/login" class="inline-flex items-center gap-1.5 text-[11.5px] text-cream/45 hover:text-gold transition mt-4">

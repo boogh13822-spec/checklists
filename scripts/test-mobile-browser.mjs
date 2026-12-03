@@ -32,7 +32,7 @@ try{
   const publicPage=await publicContext.newPage(),adminPage=await adminContext.newPage(),staffPage=await staffContext.newPage();
   for(const width of [320,390,768,1280]){
     await test('public, staff and admin screens have no document overflow at '+width+'px with actual Tailwind utilities',async()=>{
-      for(const [page,paths] of [[publicPage,['/','/register','/login','/me/login']],[staffPage,['/staff','/staff/history','/staff/shift']],[adminPage,['/admin','/admin/customers','/admin/invoices','/admin/shifts','/admin/settings','/admin/fallback','/admin/reports','/admin/logs','/admin/staff','/admin/system']]]){
+      for(const [page,paths] of [[publicPage,['/','/register','/login','/me/login']],[staffPage,['/staff','/staff/history','/staff/shift']],[adminPage,['/admin','/admin/customers','/admin/invoices','/admin/shifts','/admin/settings','/admin/fallback','/admin/reports','/admin/logs','/admin/staff','/admin/system','/admin/launch']]]){
         await page.setViewportSize({width,height:844});for(const path of paths){const response=await page.goto(BASE+path);assert.equal(response.status(),200,path);await page.waitForLoadState('domcontentloaded');const overflow=await page.evaluate(()=>({doc:document.documentElement.scrollWidth,viewport:innerWidth,offenders:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&(r.right>innerWidth+2||r.left < -2)&&!el.closest('.table-wrap')&&getComputedStyle(el).position!=='fixed';}).slice(0,5).map(el=>el.tagName+'#'+el.id+'.'+el.className+' '+Math.round(el.getBoundingClientRect().width))}));assert(overflow.doc<=width+2,path+' '+JSON.stringify(overflow));}
       }
     });
@@ -66,5 +66,5 @@ try{
     await adminPage.goto(BASE+'/admin');await adminPage.evaluate(()=>navigator.serviceWorker.ready);await adminPage.waitForFunction(()=>navigator.serviceWorker.controller!==null);assert.deepEqual(await adminPage.evaluate(()=>caches.keys()),[]);await adminContext.setOffline(true);const response=await adminPage.goto(BASE+'/admin/customers?private=do-not-echo');assert.equal(response.status(),503);const text=await adminPage.locator('body').innerText();assert(text.includes('اتصال'));assert(!text.includes('do-not-echo'));assert(!text.includes('0912'));await adminContext.setOffline(false);await adminPage.reload();assert.equal(await adminPage.locator('h1').count(),1);assert.deepEqual(await adminPage.evaluate(()=>caches.keys()),[]);
   });
   await test('all responsive/PWA flows have zero uncaught browser exceptions',async()=>assert.deepEqual(errors,[]));
-  console.log(`\n${passed}/${passed} mobile/PWA Chromium checks passed; 68 page/viewport combinations, local equivalent Tailwind, no live installation.`);
+  console.log(`\n${passed}/${passed} mobile/PWA Chromium checks passed; 72 page/viewport combinations, local equivalent Tailwind, no live installation.`);
 }finally{await browser?.close();await rm(dir,{recursive:true,force:true});}

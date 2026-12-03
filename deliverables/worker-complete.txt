@@ -614,6 +614,7 @@ __export(settings_exports, {
   deleteSetting: () => deleteSetting,
   getRawSetting: () => getRawSetting,
   invalidateSettingsCache: () => invalidateSettingsCache,
+  loadAdminSettings: () => loadAdminSettings,
   loadMenuItems: () => loadMenuItems,
   loadSettings: () => loadSettings,
   saveSetting: () => saveSetting,
@@ -699,13 +700,24 @@ async function saveSetting(env, key, value) {
   ).bind(key, JSON.stringify(value ?? null)).run();
   invalidateSettingsCache();
 }
-async function saveSettings(env, values) {
-  const entries = Object.entries(values);
-  if (!entries.length) return;
-  if (entries.length > 50) throw new Error("TOO_MANY_SETTINGS");
-  await env.DB.prepare(`INSERT INTO settings(key,value) VALUES ${entries.map(() => "(?,?)").join(",")}
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(...entries.flatMap(([key, value]) => [key, JSON.stringify(value ?? null)])).run();
+async function loadAdminSettings(env) {
+  const rows = await env.DB.prepare("SELECT key, value FROM settings").all();
+  const raw2 = {};
+  for (const row of rows.results ?? []) raw2[row.key] = safeJsonParse(row.value, row.value);
+  return { settings: coerceSettings(raw2), menu: normalizeMenu(raw2.menu_items), revision: typeof raw2.admin_settings_revision === "string" ? raw2.admin_settings_revision : "initial" };
+}
+async function saveSettings(env, values, expectedRevision) {
+  const entries = Object.entries(values).filter(([key]) => key !== "admin_settings_revision");
+  const revision = crypto.randomUUID();
+  entries.push(["admin_settings_revision", revision]);
+  if (entries.length > 49) throw new Error("TOO_MANY_SETTINGS");
+  const source = entries.map(() => "(?,?)").join(",");
+  const result = await env.DB.prepare(`WITH input(key,value) AS (VALUES ${source}) INSERT INTO settings(key,value) SELECT key,value FROM input
+    WHERE ${expectedRevision === void 0 ? "1" : "COALESCE((SELECT json_extract(value,'$') FROM settings WHERE key='admin_settings_revision'),'initial')=?"}
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(...entries.flatMap(([key, value]) => [key, JSON.stringify(value ?? null)]), ...expectedRevision === void 0 ? [] : [expectedRevision]).run();
+  if (!result.meta.changes) throw Error("SETTINGS_CONFLICT");
   invalidateSettingsCache();
+  return revision;
 }
 async function deleteSetting(env, key) {
   await env.DB.prepare("DELETE FROM settings WHERE key = ?").bind(key).run();
@@ -717,7 +729,10 @@ async function getRawSetting(env, key) {
 }
 async function loadMenuItems(env) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind("menu_items").first();
-  const items = safeJsonParse(row?.value ?? null, DEFAULT_MENU_ITEMS);
+  return normalizeMenu(safeJsonParse(row?.value ?? null, DEFAULT_MENU_ITEMS));
+}
+function normalizeMenu(value) {
+  const items = value;
   if (!Array.isArray(items) || items.length === 0) return DEFAULT_MENU_ITEMS;
   return items.filter((item) => item && typeof item.name === "string").map((item) => ({
     name: String(item.name).slice(0, 60),
@@ -3673,6 +3688,68 @@ var init_otp = __esm({
   }
 });
 
+// src/lib/readiness.ts
+var readiness_exports = {};
+__export(readiness_exports, {
+  launchChecks: () => launchChecks
+});
+async function launchChecks(env, url, knownDefaultHashes) {
+  const checks = [];
+  const add = (id, state, title, detail, href) => checks.push({ id, state, title, detail, ...href ? { href } : {} });
+  const { settings } = await loadAdminSettings(env);
+  add("https", new URL(url).protocol === "https:" ? "pass" : "blocker", "\u0627\u062A\u0635\u0627\u0644 \u0627\u0645\u0646 HTTPS", "\u0648\u0631\u0648\u062F \u0627\u0645\u0646 \u0648 \u0646\u0635\u0628 \u0648\u0628\u200C\u0627\u067E \u0631\u0648\u06CC \u062F\u0627\u0645\u0646\u0647\u0654 \u0627\u0635\u0644\u06CC \u0628\u0627\u06CC\u062F \u0628\u0627 HTTPS \u0622\u0632\u0645\u0627\u06CC\u0634 \u0634\u0648\u0646\u062F.");
+  add("jwt", typeof env.JWT_SECRET === "string" && env.JWT_SECRET.length >= 32 ? "pass" : "blocker", "Secret \u0627\u0645\u0636\u0627\u06CC \u0648\u0631\u0648\u062F", "JWT_SECRET \u0628\u0627\u06CC\u062F \u062A\u0635\u0627\u062F\u0641\u06CC \u0648 \u062D\u062F\u0627\u0642\u0644 \u06F3\u06F2 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F\u061B \u0645\u0642\u062F\u0627\u0631 \u06A9\u0644\u06CC\u062F \u0646\u0645\u0627\u06CC\u0634 \u062F\u0627\u062F\u0647 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.");
+  const defaults = knownDefaultHashes.length ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE is_active=1 AND (role IN ('admin','staff') OR (staff_role IN ('admin','staff') AND staff_active=1)) AND password_hash IN (${knownDefaultHashes.map(() => "?").join(",")})`).bind(...knownDefaultHashes).first() : { n: 0 };
+  add("passwords", defaults?.n ? "blocker" : "pass", "\u0631\u0645\u0632\u0647\u0627\u06CC \u0646\u0645\u0648\u0646\u0647\u0654 \u0634\u0646\u0627\u062E\u062A\u0647\u200C\u0634\u062F\u0647", defaults?.n ? "\u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u062D\u0633\u0627\u0628 \u067E\u0631\u0633\u0646\u0644\u06CC \u0647\u0646\u0648\u0632 \u0647\u0634 \u0631\u0645\u0632 \u0646\u0645\u0648\u0646\u0647\u0654 \u0639\u0645\u0648\u0645\u06CC \u062F\u0627\u0631\u062F\u061B \u0631\u0645\u0632 \u0631\u0627 \u0639\u0648\u0636 \u06CC\u0627 \u062D\u0633\u0627\u0628 \u0646\u0645\u0648\u0646\u0647 \u0631\u0627 \u062D\u0630\u0641 \u062F\u0633\u062A\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u0647\u0634 \u0631\u0645\u0632 \u0646\u0645\u0648\u0646\u0647\u0654 \u0634\u0646\u0627\u062E\u062A\u0647\u200C\u0634\u062F\u0647 \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F\u061B \u06CC\u06A9\u062A\u0627 \u0648 \u0642\u0648\u06CC \u0628\u0648\u062F\u0646 \u0633\u0627\u06CC\u0631 \u0631\u0645\u0632\u0647\u0627 \u0628\u0627\u06CC\u062F \u062C\u062F\u0627 \u0628\u0631\u0631\u0633\u06CC \u0634\u0648\u062F.", "/admin/staff");
+  add("timezone", !env.TZ_NAME || env.TZ_NAME === "Asia/Tehran" ? "pass" : "warning", "\u0645\u0646\u0637\u0642\u0647\u0654 \u0632\u0645\u0627\u0646\u06CC", "\u062A\u0648\u0644\u062F \u0648 Cron \u0628\u0627 \u062A\u0647\u0631\u0627\u0646 \u0647\u0645\u0627\u0647\u0646\u06AF\u200C\u0627\u0646\u062F\u061B TZ_NAME \u0631\u0627 Asia/Tehran \u0642\u0631\u0627\u0631 \u062F\u0647\u06CC\u062F.");
+  let appURL = true;
+  if (env.APP_URL) {
+    try {
+      const u = new URL(env.APP_URL);
+      appURL = u.protocol === "https:" && u.origin === new URL(url).origin && !u.username && !u.password && !u.search && !u.hash && (u.pathname === "/" || !u.pathname);
+    } catch {
+      appURL = false;
+    }
+  }
+  add("app-url", appURL ? "pass" : "warning", "\u0622\u062F\u0631\u0633 \u0639\u0645\u0648\u0645\u06CC \u0628\u0631\u0646\u0627\u0645\u0647", env.APP_URL ? "APP_URL \u062F\u0631 \u0635\u0648\u0631\u062A \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0628\u0627\u06CC\u062F \u0631\u06CC\u0634\u0647\u0654 HTTPS \u062F\u0627\u0645\u0646\u0647\u0654 \u0648\u0627\u0642\u0639\u06CC \u0647\u0645\u06CC\u0646 \u0633\u0627\u06CC\u062A \u0628\u0627\u0634\u062F." : "APP_URL \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC \u0627\u0633\u062A\u061B \u0627\u06AF\u0631 \u062A\u0646\u0638\u06CC\u0645 \u0645\u06CC\u200C\u06A9\u0646\u06CC\u062F \u0641\u0642\u0637 \u0631\u06CC\u0634\u0647\u0654 HTTPS \u062F\u0627\u0645\u0646\u0647\u0654 \u0627\u0635\u0644\u06CC \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F.");
+  try {
+    const config = await loadFallbackConfig(env), safe = safeFallbackConfig(env, config);
+    if (safe.deliveryMode === "admin") {
+      add("mode", "pass", "\u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 \u0641\u0639\u0644\u06CC", "\u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647\u061B \u0627\u0631\u0633\u0627\u0644 \u0646\u0647\u0627\u06CC\u06CC \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u062F\u0633\u062A\u06CC \u0627\u0633\u062A.", "/admin/fallback");
+      add("encryption", safe.encryptionKeyConfigured ? "pass" : "blocker", "\u06A9\u0644\u06CC\u062F \u0631\u0645\u0632\u0646\u06AF\u0627\u0631\u06CC \u0635\u0641", "FALLBACK_ENCRYPTION_KEY \u0628\u0627\u06CC\u062F Base64 \u062F\u0642\u06CC\u0642\u0627\u064B \u06F3\u06F2 \u0628\u0627\u06CC\u062A \u0628\u0627\u0634\u062F\u061B \u06A9\u0644\u06CC\u062F \u0645\u0648\u062C\u0648\u062F \u0631\u0627 \u0639\u0648\u0636 \u0646\u06A9\u0646\u06CC\u062F.", "/admin/fallback");
+      let valid = safe.encryptionKeyConfigured && config.channels.length > 0;
+      for (const channel of config.channels) {
+        let token = channel.channel === "telegram" ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN;
+        if (!token && channel.token) token = await unseal(env, channel.token, "token:" + channel.channel);
+        if (!validBotToken(token ?? "") || !validChatId(channel.chatId)) valid = false;
+      }
+      add("destinations", valid ? "pass" : "blocker", "\u062A\u0646\u0638\u06CC\u0645 \u0645\u0642\u0635\u062F \u0627\u062F\u0645\u06CC\u0646", valid ? "\u0642\u0627\u0644\u0628 \u062A\u0648\u06A9\u0646 \u0648 \u0645\u0642\u0635\u062F \u0645\u062D\u0644\u06CC \u0645\u0639\u062A\u0628\u0631\u0646\u062F\u061B \u062F\u0633\u062A\u0631\u0633\u06CC \u0648\u0627\u0642\u0639\u06CC \u0648 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0647\u0646\u0648\u0632 \u0627\u062B\u0628\u0627\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." : "\u0645\u0642\u0635\u062F\u060C \u062A\u0648\u06A9\u0646 \u06CC\u0627 \u06A9\u0644\u06CC\u062F \u0631\u0645\u0632\u0646\u06AF\u0627\u0631\u06CC \u06A9\u0627\u0645\u0644 \u0646\u06CC\u0633\u062A\u061B \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.", "/admin/fallback");
+    } else add("mode", "warning", "\u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 \u0641\u0639\u0644\u06CC", "\u062D\u0627\u0644\u062A \u0642\u062F\u06CC\u0645\u06CC SMS \u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0628\u0631\u0627\u06CC \u06AF\u0631\u062F\u0634 \u062F\u0633\u062A\u06CC \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u06CC\u060C \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0635\u0631\u06CC\u062D\u0627\u064B \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F. SMS \u0648\u0627\u0642\u0639\u06CC \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u0647\u0632\u06CC\u0646\u0647 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F.", "/admin/fallback");
+    const pending = await env.DB.prepare("SELECT id,payload FROM fallback_jobs WHERE status='pending' ORDER BY created_at LIMIT 1").first();
+    if (pending) {
+      await unseal(env, pending.payload, "job:" + pending.id);
+      add("queue-key", "pass", "\u062E\u0648\u0627\u0646\u062F\u0646 \u0646\u0645\u0648\u0646\u0647\u0654 \u0635\u0641 \u0631\u0645\u0632\u200C\u0634\u062F\u0647", "\u06CC\u06A9 \u067E\u06CC\u0627\u0645 \u0645\u0646\u062A\u0638\u0631 \u0628\u0627 \u06A9\u0644\u06CC\u062F \u0641\u0639\u0644\u06CC \u0628\u0627\u0632 \u0634\u062F\u061B \u0627\u06CC\u0646 \u0622\u0632\u0645\u0648\u0646 \u062A\u0636\u0645\u06CC\u0646 \u0635\u062D\u062A \u0647\u0645\u0647\u0654 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u062A\u0627\u0631\u06CC\u062E\u06CC \u0646\u06CC\u0633\u062A.");
+    } else add("queue-key", "manual", "\u062E\u0648\u0627\u0646\u062F\u0646 \u0635\u0641 \u0631\u0645\u0632\u200C\u0634\u062F\u0647", "\u0646\u0645\u0648\u0646\u0647\u0654 \u067E\u06CC\u0627\u0645 \u0645\u0646\u062A\u0638\u0631 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F\u061B \u0633\u0627\u0632\u06AF\u0627\u0631\u06CC \u06A9\u0644\u06CC\u062F \u0628\u0627 \u062F\u0627\u062F\u0647\u0654 \u062A\u0627\u0631\u06CC\u062E\u06CC \u0627\u0632 \u0627\u06CC\u0646 \u0628\u0631\u0631\u0633\u06CC \u0627\u062B\u0628\u0627\u062A \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.");
+  } catch {
+    add("delivery-config", "blocker", "\u062E\u0648\u0627\u0646\u062F\u0646 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0631\u0645\u0632\u200C\u0634\u062F\u0647", "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u06CC\u0627 \u0646\u0645\u0648\u0646\u0647\u0654 \u0635\u0641 \u0628\u0627 \u06A9\u0644\u06CC\u062F \u0641\u0639\u0644\u06CC \u0642\u0627\u0628\u0644 \u062E\u0648\u0627\u0646\u062F\u0646 \u0646\u06CC\u0633\u062A. \u06A9\u0644\u06CC\u062F \u0642\u0628\u0644\u06CC \u0648 \u062F\u0627\u062F\u0647\u200C\u0647\u0627 \u0631\u0627 \u062D\u0641\u0638 \u06A9\u0646\u06CC\u062F\u061B \u06A9\u0644\u06CC\u062F \u062A\u0627\u0632\u0647\u0654 \u062A\u0635\u0627\u062F\u0641\u06CC \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u0646\u06A9\u0646\u06CC\u062F.", "/admin/fallback");
+  }
+  const queue = await env.DB.prepare("SELECT SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed FROM fallback_jobs").first();
+  add("queue", queue?.failed ? "warning" : "pass", "\u0648\u0636\u0639\u06CC\u062A \u062E\u0637\u0627\u0647\u0627\u06CC \u0635\u0641", queue?.failed ? "\u067E\u06CC\u0627\u0645 \u0646\u0627\u0645\u0648\u0641\u0642/\u0646\u0627\u0645\u0637\u0645\u0626\u0646 \u062F\u0631 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u0647\u0633\u062A\u061B \u067E\u06CC\u0634 \u0627\u0632 retry\u060C \u0639\u0644\u062A \u0648 \u062E\u0637\u0631 \u062A\u06A9\u0631\u0627\u0631 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u062F\u0631 \u0635\u0641 \u0641\u0639\u0644\u06CC \u067E\u06CC\u0627\u0645 \u0628\u0627 \u0648\u0636\u0639\u06CC\u062A failed \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F\u061B \u0627\u06CC\u0646 \u0628\u0647 \u0645\u0639\u0646\u06CC \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A.", "/admin/fallback");
+  add("weather", env.OPENWEATHER_API_KEY || settings.weather_api_key ? "pass" : "warning", "\u0622\u0628\u200C\u0648\u0647\u0648\u0627", env.OPENWEATHER_API_KEY || settings.weather_api_key ? "\u06A9\u0644\u06CC\u062F \u062A\u0646\u0638\u06CC\u0645 \u0634\u062F\u0647\u061B \u067E\u0627\u0633\u062E \u0632\u0646\u062F\u0647 \u0648 \u0634\u0647\u0631 \u0631\u0627 \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062E\u0648\u0627\u0646\u062F\u0646\u06CC \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u06A9\u0644\u06CC\u062F OpenWeather \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647\u061B \u0642\u0627\u0628\u0644\u06CC\u062A\u200C\u0647\u0627\u06CC \u0647\u0648\u0627 \u062A\u0627 \u062A\u0646\u0638\u06CC\u0645 \u0622\u0646 \u06A9\u0627\u0631 \u0646\u0645\u06CC\u200C\u06A9\u0646\u0646\u062F.", "/admin/settings#integrations");
+  add("cron", "manual", "Cron\u0647\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC Cloudflare", "\u06A9\u062F \u0628\u0647 \u0641\u0647\u0631\u0633\u062A Trigger\u0647\u0627\u06CC \u062D\u0633\u0627\u0628 Cloudflare \u062F\u0633\u062A\u0631\u0633\u06CC \u0646\u062F\u0627\u0631\u062F. \u067E\u0646\u062C \u0639\u0628\u0627\u0631\u062A \u0631\u0627\u0647\u0646\u0645\u0627 \u0631\u0627 \u062F\u0631 Worker \u062B\u0628\u062A \u0648 \u0627\u062C\u0631\u0627\u06CC Scheduled \u0631\u0627 \u062F\u0631 \u0644\u0627\u06AF \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F.");
+  add("backup", "manual", "\u0628\u06A9\u0627\u067E \u0648 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC", "\u0627\u0632 D1 \u0645\u0648\u062C\u0648\u062F \u0628\u06A9\u0627\u067E \u062E\u0635\u0648\u0635\u06CC \u0648 \u0646\u0642\u0637\u0647\u0654 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0628\u06AF\u06CC\u0631\u06CC\u062F\u061B \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0631\u0648\u06CC \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u062C\u062F\u0627 \u0631\u0627 \u0648\u0627\u0642\u0639\u0627\u064B \u062A\u0645\u0631\u06CC\u0646 \u06A9\u0646\u06CC\u062F.", "/admin/system");
+  add("acceptance", "manual", "\u0622\u0632\u0645\u0648\u0646 \u062A\u062D\u0648\u06CC\u0644 \u067E\u06CC\u0634 \u0627\u0632 \u0641\u0631\u0648\u0634", "\u0648\u0631\u0648\u062F \u0647\u0631 \u0646\u0642\u0634\u060C \u0641\u0627\u06A9\u062A\u0648\u0631/\u0627\u0635\u0644\u0627\u062D\u060C \u0631\u0636\u0627\u06CC\u062A\u060C \u062F\u0631\u06CC\u0627\u0641\u062A \u0648\u0627\u0642\u0639\u06CC \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645\u060C \u062A\u0648\u0644\u062F \u0627\u0645\u0631\u0648\u0632\u060C \u0646\u0635\u0628 \u0631\u0648\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647 \u0647\u062F\u0641 \u0648 \u062E\u0631\u0648\u062C \u0645\u0648\u0641\u0642 \u0631\u0627 \u0628\u0627 \u062F\u0627\u062F\u0647\u0654 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.");
+  return { checks, blockers: checks.filter((c) => c.state === "blocker").length, manual: checks.filter((c) => c.state === "manual").length, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+var init_readiness = __esm({
+  "src/lib/readiness.ts"() {
+    "use strict";
+    init_settings();
+    init_fallback();
+    init_fallback_adapters();
+  }
+});
+
 // src/lib/broadcasts.ts
 var broadcasts_exports = {};
 __export(broadcasts_exports, {
@@ -4624,6 +4701,7 @@ var NAV_ITEMS = {
     { href: "/admin/fallback", label: "\u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627", icon: "chat", key: "messages" },
     { href: "/admin/sms", label: "\u06AF\u0632\u0627\u0631\u0634 \u067E\u06CC\u0627\u0645\u06A9\u200C\u0647\u0627", icon: "chat", key: "sms" },
     { href: "/admin/logs", label: "\u0627\u0642\u062F\u0627\u0645\u0627\u062A \u0645\u062F\u06CC\u0631\u0627\u0646", icon: "clock", key: "logs" },
+    { href: "/admin/launch", label: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631", icon: "shield", key: "launch" },
     { href: "/admin/system", label: "\u0628\u0631\u0631\u0633\u06CC \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633", icon: "shield", key: "system" }
   ],
   staff: [
@@ -5276,7 +5354,7 @@ var handleParsingAllValues = (form, key, value) => {
   else form[key] = [value];
 };
 var handleParsingNestedValues = (form, key, value, state) => {
-  if (/(?:^|\.)__proto__\./.test(key)) return;
+  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
   let nestedForm = form;
   const keys2 = key.split(".", 34);
   if (keys2.length > 33) throwNestingLimitExceeded();
@@ -5301,8 +5379,8 @@ var splitPath = (path) => {
   if (paths[0] === "") paths.shift();
   return paths;
 };
-var splitRoutingPath = (routePath) => {
-  const { groups, path } = extractGroupsFromPath(routePath);
+var splitRoutingPath = (routePath2) => {
+  const { groups, path } = extractGroupsFromPath(routePath2);
   const paths = splitPath(path);
   return replaceGroupMarks(paths, groups);
 };
@@ -5338,11 +5416,11 @@ var getPattern = (label, next) => {
       if (match2[2]) patternCache[cacheKey] = next && next[0] !== ":" && next[0] !== "*" ? [
         cacheKey,
         match2[1],
-        new RegExp(`^${match2[2]}(?=/${next})`)
+        new RegExp(`^(?:${match2[2]})(?=/${next})`)
       ] : [
         label,
         match2[1],
-        new RegExp(`^${match2[2]}$`)
+        new RegExp(`^(?:${match2[2]})$`)
       ];
       else patternCache[cacheKey] = [
         label,
@@ -5367,10 +5445,10 @@ var tryDecode = (str2, decoder) => {
     });
   }
 };
-var tryDecodeURI = (str2) => tryDecode(str2, decodeURI);
+var decodeURIWithPreservedPercent = (value) => decodeURI(value.includes("%25") ? value.replace(/%25/g, "%2525") : value);
 var getPath = (request) => {
   const url = request.url;
-  const start = url.indexOf("/", url.indexOf(":") + 4);
+  const start = url.charCodeAt(0) === 47 ? 0 : url.indexOf("/", url.indexOf(":") + 4);
   let i = start;
   for (; i < url.length; i++) {
     const charCode = url.charCodeAt(i);
@@ -5379,7 +5457,13 @@ var getPath = (request) => {
       const hashIndex = url.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
       const path = url.slice(start, end);
-      return tryDecodeURI(path.includes("%25") ? path.replace(/%25/g, "%2525") : path);
+      const decoded = tryDecode(path, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path)) {
+        const rewritten = new URL("http://localhost");
+        rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+      }
+      return decoded;
     } else if (charCode === 63 || charCode === 35) break;
   }
   return url.slice(start, i);
@@ -5420,17 +5504,22 @@ var _getQueryParam = (url, key, multiple) => {
   const hashIndex = url.indexOf("#", 8);
   if (hashIndex !== -1) url = url.slice(0, hashIndex);
   let encoded;
-  if (!multiple && key && key.indexOf("%") === -1 && key.indexOf("+") === -1) {
-    let keyIndex2 = url.indexOf("?", 8);
+  if (!multiple && key && !/[%+&=]/.test(key)) {
+    const queryIndex = url.indexOf("?", 8);
+    let keyIndex2 = queryIndex;
     if (keyIndex2 === -1) return;
     if (!url.startsWith(key, keyIndex2 + 1)) keyIndex2 = url.indexOf(`&${key}`, keyIndex2 + 1);
     while (keyIndex2 !== -1) {
       const trailingKeyCode = url.charCodeAt(keyIndex2 + key.length + 1);
-      if (trailingKeyCode === 61) {
-        const valueIndex = keyIndex2 + key.length + 2;
-        const endIndex = url.indexOf("&", valueIndex);
-        return _decodeURI(url.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
-      } else if (trailingKeyCode == 38 || isNaN(trailingKeyCode)) return "";
+      if (trailingKeyCode === 61 || trailingKeyCode === 38 || isNaN(trailingKeyCode)) {
+        if (keyIndex2 > queryIndex && /(?:^|&)[^=&]*[%+]/.test(url.slice(queryIndex + 1, keyIndex2))) break;
+        if (trailingKeyCode === 61) {
+          const valueIndex = keyIndex2 + key.length + 2;
+          const endIndex = url.indexOf("&", valueIndex);
+          return _decodeURI(url.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
+        }
+        return "";
+      }
       keyIndex2 = url.indexOf(`&${key}`, keyIndex2 + 1);
     }
     encoded = /[%+]/.test(url);
@@ -5963,7 +6052,7 @@ var Context = class {
   * ```
   */
   header = (name, value, options) => {
-    if (this.finalized) this.#res = createResponseInstance(this.#res.body, this.#res);
+    if (this.finalized && !this.#res.bodyUsed) this.#res = createResponseInstance(this.#res.body, this.#res);
     const headers = this.#res ? this.#res.headers : this.#preparedHeaders ??= new Headers();
     if (value === void 0) headers.delete(name);
     else if (options?.append) headers.append(name, value);
@@ -6175,6 +6264,10 @@ var compose = (middleware, onError, onNotFound) => {
   };
 };
 
+// node_modules/hono/dist/helper/route/index.js
+var matchedRoutes = (c) => c.req[GET_MATCH_RESULT][0].map(([[, route]]) => route);
+var routePath = (c, index) => matchedRoutes(c).at(index ?? c.req.routeIndex)?.path ?? "";
+
 // node_modules/hono/dist/router.js
 var METHODS = [
   "get",
@@ -6191,6 +6284,61 @@ var UnsupportedPathError = class extends Error {
 
 // node_modules/hono/dist/utils/constants.js
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
+
+// node_modules/hono/dist/utils/mount.js
+var countTrailingSlashes = (path) => {
+  let index = path.length;
+  while (index > 0 && path.charCodeAt(index - 1) === 47) index--;
+  return path.length - index;
+};
+var getPathPrefixLength = (c, pathPrefix, routePath2) => {
+  if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
+  const path = c.req.path;
+  const matchResult = c.req[GET_MATCH_RESULT];
+  const paramNames = /* @__PURE__ */ new Set();
+  let length = 0;
+  for (const part of splitRoutingPath(pathPrefix)) {
+    if (part[0] === ":" && part.endsWith("}?")) throw new Error(`mount(): Optional regular expression parameters are not supported in "${routePath2}".`);
+    const pattern = getPattern(part);
+    if (pattern && pattern !== "*") {
+      const name = pattern[1];
+      if (paramNames.has(name)) throw new Error(`mount(): Duplicate path parameter "${name}" in "${routePath2}".`);
+      paramNames.add(name);
+    }
+    if (pattern && pattern !== "*" && pattern[2] !== true) {
+      const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
+      length += value.length + 1;
+    } else if (pattern || part.endsWith("*")) {
+      const end = path.indexOf("/", length + 1);
+      length = end === -1 ? path.length : end;
+    } else length += part.length + 1;
+  }
+  return length;
+};
+var createMountedRequest = (c, pathPrefix, routePath2) => {
+  if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
+  const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
+  const path = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawUrl = c.req.raw.url;
+  if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawPathEnd = rawUrl.search(/[?#]/);
+  const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
+  if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const url = new URL(rawUrl);
+  url.pathname = path.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path.includes("%")) {
+    let decoded;
+    try {
+      decoded = decodeURI(path);
+    } catch {
+    }
+    if (decoded === void 0) {
+      if (tryDecode(url.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path) throw new HTTPException(400, { message: "Invalid mounted path" });
+    }
+  }
+  return new Request(url, c.req.raw);
+};
 
 // node_modules/hono/dist/hono-base.js
 var notFoundHandler = (c) => {
@@ -6368,6 +6516,8 @@ var Hono = class Hono2 {
   * @param {Function} applicationHandler - other Request Handler
   * @param {MountOptions} [options] - options of `.mount()`
   * @returns {Hono} mounted Hono instance
+  * @throws {Error} If automatic request rewriting encounters duplicate path parameter names or an optional regular expression parameter.
+  * @throws {HTTPException} With status 400 if automatic request rewriting cannot safely preserve the routed path.
   *
   * @example
   * ```ts
@@ -6413,17 +6563,12 @@ var Hono = class Hono2 {
       }
       return [c.env, executionContext];
     };
-    replaceRequest ||= (() => {
-      const mergedPath = mergePath(this._basePath, path);
-      const pathPrefixLength = mergedPath === "/" ? 0 : mergedPath.length;
-      return (request) => {
-        const url = new URL(request.url);
-        url.pathname = this.getPath(request).slice(pathPrefixLength) || "/";
-        return new Request(url, request);
-      };
-    })();
+    const defaultReplaceRequest = (c) => {
+      const mountedRoutePath = routePath(c);
+      return createMountedRequest(c, mountedRoutePath.replace(/\/?\*$/, ""), mountedRoutePath);
+    };
     const handler = async (c, next) => {
-      const res = await applicationHandler(replaceRequest(c.req.raw), ...getOptions(c));
+      const res = await applicationHandler(replaceRequest ? replaceRequest(c.req.raw) : defaultReplaceRequest(c), ...getOptions(c));
       if (res) return res;
       await next();
     };
@@ -6555,14 +6700,15 @@ function match(method, path) {
 
 // node_modules/hono/dist/router/reg-exp-router/node.js
 var LABEL_REG_EXP_STR = "[^/]+";
-var TAIL_WILDCARD_REG_EXP_STR = "(?:|/.*)";
+var ONLY_WILDCARD_REG_EXP_STR = "[^]*";
+var TAIL_WILDCARD_REG_EXP_STR = "(?:|/[^]*)";
 var PATH_ERROR = /* @__PURE__ */ Symbol();
 var regExpMetaChars = /* @__PURE__ */ new Set(".\\+*[^]$()");
 function compareKey(a, b) {
   if (a.length === 1) return b.length === 1 ? a < b ? -1 : 1 : -1;
   if (b.length === 1) return 1;
-  if (a === ".*" || a === "(?:|/.*)") return b === "(?:|/.*)" ? -1 : 1;
-  else if (b === ".*" || b === "(?:|/.*)") return -1;
+  if (a === "[^]*" || a === "(?:|/[^]*)") return b === "[^]*" ? -1 : 1;
+  else if (b === "[^]*" || b === "(?:|/[^]*)") return -1;
   if (a === "[^/]+") return 1;
   else if (b === "[^/]+") return -1;
   return a.length === b.length ? a < b ? -1 : 1 : b.length - a.length;
@@ -6571,14 +6717,14 @@ var Node = class Node2 {
   #index;
   #varIndex;
   #children = createNullObject();
-  insert(tokens2, index, paramMap, context, isStatic) {
+  insert(tokens2, index, paramMap, context, keys2) {
     let node = this;
     for (let i = 0, len = tokens2.length; i < len; i++) {
       const token = tokens2[i];
       const pattern = token.length === 1 ? token === "*" ? i === len - 1 ? [
         "",
         "",
-        ".*"
+        ONLY_WILDCARD_REG_EXP_STR
       ] : [
         "",
         "",
@@ -6593,15 +6739,16 @@ var Node = class Node2 {
         const name = pattern[1];
         let regexpStr = pattern[2] || "[^/]+";
         if (name && pattern[2]) {
-          if (regexpStr === ".*") throw PATH_ERROR;
+          if (new RegExp(regexpStr).test("")) throw PATH_ERROR;
           regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
           if (/\((?!\?:)/.test(regexpStr)) throw PATH_ERROR;
           if (regexpStr.length === 1 && regExpMetaChars.has(regexpStr)) throw PATH_ERROR;
         }
+        keys2.push(regexpStr);
         nextNode = node.#children[regexpStr];
         if (!nextNode) {
-          if (regexpStr !== ".*" && regexpStr !== "(?:|/.*)") {
-            for (const k in node.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== ".*" && k !== "(?:|/.*)") throw PATH_ERROR;
+          if (regexpStr !== "[^]*" && regexpStr !== "(?:|/[^]*)") {
+            for (const k in node.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
           }
           nextNode = node.#children[regexpStr] = new Node2();
         }
@@ -6610,16 +6757,17 @@ var Node = class Node2 {
           paramMap.push([name, nextNode.#varIndex]);
         }
       } else {
+        keys2.push(token);
         nextNode = node.#children[token];
         if (!nextNode) {
-          for (const k in node.#children) if (k.length > 1 && k !== ".*" && k !== "(?:|/.*)") throw PATH_ERROR;
+          for (const k in node.#children) if (k.length > 1 && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
           nextNode = node.#children[token] = new Node2();
         }
       }
       node = nextNode;
     }
     if (node.#index !== void 0) throw PATH_ERROR;
-    node.#index = isStatic ? -1 : index;
+    node.#index = index;
   }
   buildRegExpStr() {
     const strList = Object.keys(this.#children).sort(compareKey).map((k) => {
@@ -6641,8 +6789,14 @@ var Trie = class {
   #index = 0;
   paths = createNullObject();
   insert(path, isStatic) {
+    const keys2 = [];
     if (isStatic) {
-      this.#root.insert(path.split(""), 0, [], this.#context, true);
+      this.#root.insert(path.split(""), -1, [], this.#context, keys2);
+      this.paths[path] = [
+        -1,
+        [],
+        keys2
+      ];
       return;
     }
     const paramAssoc = [];
@@ -6650,7 +6804,7 @@ var Trie = class {
     let markedPath = path;
     for (let i = 0; ; ) {
       let replaced = false;
-      markedPath = markedPath.replace(/\{[^}]+\}/g, (m) => {
+      markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
         const mark = `@\\${i}`;
         groups[i] = [mark, m];
         i++;
@@ -6659,7 +6813,7 @@ var Trie = class {
       });
       if (!replaced) break;
     }
-    const tokens2 = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./g) || [];
+    const tokens2 = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./gs) || [];
     for (let i = groups.length - 1; i >= 0; i--) {
       const [mark] = groups[i];
       for (let j = tokens2.length - 1; j >= 0; j--) if (tokens2[j].indexOf(mark) !== -1) {
@@ -6667,8 +6821,12 @@ var Trie = class {
         break;
       }
     }
-    this.#root.insert(tokens2, this.#index, paramAssoc, this.#context, false);
-    this.paths[path] = [this.#index++, paramAssoc];
+    this.#root.insert(tokens2, this.#index, paramAssoc, this.#context, keys2);
+    this.paths[path] = [
+      this.#index++,
+      paramAssoc,
+      keys2
+    ];
   }
   buildRegExp() {
     let regexp = this.#root.buildRegExpStr();
@@ -6700,21 +6858,21 @@ var Trie = class {
 };
 
 // node_modules/hono/dist/router/reg-exp-router/router.js
-var wildcardRegExpCache = createNullObject();
-function buildWildcardRegExp(path) {
-  return wildcardRegExpCache[path] ??= new RegExp(`^${path.replace(/\/:[^/{}]+(?:\{\[\^\/]\+})?(?=[/{]|$)|\/?\*$|([.\\+*[^\]$()?{}|])/g, (match2, metaChar) => metaChar ? `\\${metaChar}` : match2 === "/*" ? TAIL_WILDCARD_REG_EXP_STR : match2 === "*" ? ".*" : `/:${LABEL_REG_EXP_STR}`)}$`);
+function endsWithWildcard(keys2) {
+  const tail = keys2[keys2.length - 1];
+  return tail === "[^]*" || tail === "(?:|/[^]*)";
 }
-function findMiddleware(middleware, path) {
-  for (const k of Object.keys(middleware).sort((a, b) => b.length - a.length)) if (buildWildcardRegExp(k).test(path)) return [...middleware[k]];
+function covers(wildcard, target) {
+  const last = wildcard.length - 1;
+  for (let i = 0; i < last; i++) if (wildcard[i] !== target[i]) return false;
+  return wildcard[last] === "[^]*" || target.length === last || target[last] === "/";
 }
 var RegExpRouter = class {
   name = "RegExpRouter";
-  #middleware;
-  #routes;
+  #handlers;
   #tries;
   constructor() {
-    this.#middleware = { ["ALL"]: createNullObject() };
-    this.#routes = { ["ALL"]: createNullObject() };
+    this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
   #insertPath(method, path) {
@@ -6725,65 +6883,53 @@ var RegExpRouter = class {
     }
   }
   add(method, path, handler) {
-    const middleware = this.#middleware;
-    const routes = this.#routes;
-    if (!middleware) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
-    if (!middleware[method]) {
-      this.#tries[method] = new Trie();
-      for (const handlerMap of [middleware, routes]) {
-        handlerMap[method] = createNullObject();
-        for (const p in handlerMap["ALL"]) {
-          handlerMap[method][p] = [...handlerMap["ALL"][p]];
-          this.#insertPath(method, p);
-        }
-      }
+    const handlers = this.#handlers;
+    if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    const tries = this.#tries;
+    if (!handlers[method]) {
+      tries[method] = new Trie();
+      handlers[method] = [...handlers["ALL"]];
+      for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
     if (path === "/*") path = "*";
-    const methods = method === "ALL" ? Object.keys(middleware) : [method];
-    if (/\*$/.test(path)) {
-      const re = buildWildcardRegExp(path);
-      for (const m of methods) if (!middleware[m][path]) {
-        this.#insertPath(m, path);
-        middleware[m][path] = findMiddleware(middleware[m], path) || findMiddleware(middleware["ALL"], path) || [];
-      }
-      for (const handlerMap of [middleware, routes]) for (const m of methods) for (const p in handlerMap[m]) re.test(p) && handlerMap[m][p].push([handler, path]);
-      return;
-    }
+    const methods = method === "ALL" ? Object.keys(handlers) : [method];
     const paths = checkOptionalParameter(path) || [path];
     for (const path2 of paths) for (const m of methods) {
-      if (!routes[m][path2]) {
-        this.#insertPath(m, path2);
-        routes[m][path2] = findMiddleware(middleware[m], path2) || findMiddleware(middleware["ALL"], path2) || [];
-      }
-      routes[m][path2].push([handler, path2]);
+      if (!tries[m].paths[path2]) this.#insertPath(m, path2);
+      handlers[m].push([handler, path2]);
     }
   }
   match = match;
   buildAllMatchers() {
     const matchers = createNullObject();
-    for (const method of Object.keys(this.#routes)) matchers[method] = this.#buildMatcher(method);
-    this.#middleware = this.#routes = this.#tries = void 0;
-    wildcardRegExpCache = createNullObject();
+    for (const method of Object.keys(this.#handlers)) matchers[method] = this.#buildMatcher(method);
+    this.#handlers = this.#tries = void 0;
     return matchers;
   }
   #buildMatcher(method) {
-    const middleware = this.#middleware[method];
-    const routes = this.#routes[method];
+    const handlers = this.#handlers[method];
     const trie = this.#tries[method];
     const staticMap = createNullObject();
     const handlerData = [];
     const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
-    for (const r of [middleware, routes]) for (const path in r) {
-      const handlers = r[path];
-      const pathData = trie.paths[path];
-      if (!pathData) {
-        staticMap[path] = [handlers.map(([h]) => [h, createNullObject()]), emptyParam];
-        continue;
-      }
-      handlerData[pathData[0]] = handlers.map(([h, handlerPath]) => [h, trie.paths[handlerPath][1].reduceRight((map, [key], i) => {
-        map[key] = paramReplacementMap[pathData[1][i][1]];
+    const own = createNullObject();
+    const entries = handlers.map(([h, p], i) => {
+      (own[p] ??= []).push(i);
+      return [h, trie.paths[p][1].reduceRight((map, [key, varIndex]) => {
+        map[key] = paramReplacementMap[varIndex];
         return map;
-      }, createNullObject())]);
+      }, createNullObject())];
+    });
+    const wildcards = Object.keys(own).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    for (const path in trie.paths) {
+      const [index, , keys2] = trie.paths[path];
+      const indexes = [...own[path]];
+      for (const p of wildcards) if (p !== path && covers(trie.paths[p][2], keys2)) indexes.push(...own[p]);
+      const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
+      if (index === -1) {
+        const last = Math.max(-1, ...data.flatMap(([, map]) => Object.values(map)));
+        staticMap[path] = [data, last === -1 ? emptyParam : path.match(regexp).slice(0, last + 1)];
+      } else handlerData[index] = data;
     }
     return [
       regexp,
@@ -6867,11 +7013,13 @@ var Node3 = class Node4 {
       curNode = child;
       if (isParam) possibleKeys.add(pattern[1]);
     }
-    curNode.#methods.push({ [method]: {
+    const methodMap = createNullObject();
+    methodMap[method] = {
       handler,
       possibleKeys: [...possibleKeys],
       score: ++order
-    } });
+    };
+    curNode.#methods.push(methodMap);
   }
   #pushHandlerSets(handlerSets, node, method, nodeParams, params) {
     for (let i = 0, len = node.#methods.length; i < len; i++) {
@@ -6936,7 +7084,7 @@ var Node3 = class Node4 {
             const restPathString = path.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
-              params[name] = m[0];
+              if (!Object.hasOwn(params, name)) params[name] = m[0];
               this.#pushHandlerSets(handlerSets, child, method, node.#params, params);
               if (m[0].length === restPathString.length && child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, node.#params, params);
               for (const _ in child.#children) {
@@ -6949,7 +7097,7 @@ var Node3 = class Node4 {
             }
           }
           if (matcher === true || matcher.test(part)) {
-            params[name] = part;
+            if (!Object.hasOwn(params, name)) params[name] = part;
             if (isLast) {
               this.#pushHandlerSets(handlerSets, child, method, params, node.#params);
               if (child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, params, node.#params);
@@ -7106,7 +7254,7 @@ var parse = (cookie, name) => {
     const cookieName = trimCookieWhitespace(pairStr.substring(0, valueStartPos));
     if (name && name !== cookieName || !relaxedCookieNameRegEx.test(cookieName) || cookieName in parsedCookie) continue;
     let cookieValue = trimCookieWhitespace(pairStr.substring(valueStartPos + 1));
-    if (cookieValue.startsWith('"') && cookieValue.endsWith('"')) cookieValue = cookieValue.slice(1, -1);
+    if (cookieValue.length >= 2 && cookieValue.startsWith('"') && cookieValue.endsWith('"')) cookieValue = cookieValue.slice(1, -1);
     if (validCookieValueRegEx.test(cookieValue)) {
       parsedCookie[cookieName] = tryDecodeURIComponent(cookieValue);
       if (name) break;
@@ -7117,8 +7265,8 @@ var parse = (cookie, name) => {
 var _serialize = (name, value, opt = {}) => {
   if (!validCookieNameRegEx.test(name)) throw new Error("Invalid cookie name");
   let cookie = `${name}=${value}`;
-  if (name.startsWith("__Secure-") && !opt.secure) throw new Error("__Secure- Cookie must have Secure attributes");
-  if (name.startsWith("__Host-")) {
+  if (/^__secure-/i.test(name) && !opt.secure) throw new Error("__Secure- Cookie must have Secure attributes");
+  if (/^__host-/i.test(name)) {
     if (!opt.secure) throw new Error("__Host- Cookie must have Secure attributes");
     if (opt.path !== "/") throw new Error('__Host- Cookie must have Path attributes with "/"');
     if (opt.domain) throw new Error("__Host- Cookie must not have Domain attributes");
@@ -7485,10 +7633,12 @@ function isCryptoKey(key) {
 var encodeJwtPart = (part) => encodeBase64Url(utf8Encoder.encode(JSON.stringify(part)).buffer).replace(/=/g, "");
 var encodeSignaturePart = (buf) => encodeBase64Url(buf).replace(/=/g, "");
 var decodeJwtPart = (part) => JSON.parse(utf8Decoder.decode(decodeBase64Url(part)));
-function isTokenHeader(obj) {
+var normalizeTyp = (typ) => typ.toLowerCase().replace(/^application\//, "");
+var isTyp = (value, expected) => typeof value === "string" && [expected].flat().some((typ) => normalizeTyp(typ) === normalizeTyp(value));
+function isTokenHeader(obj, typ) {
   if (typeof obj === "object" && obj !== null) {
     const objWithAlg = obj;
-    return "alg" in objWithAlg && Object.values(AlgorithmTypes).includes(objWithAlg.alg) && (!("typ" in objWithAlg) || objWithAlg.typ === "JWT");
+    return "alg" in objWithAlg && Object.values(AlgorithmTypes).includes(objWithAlg.alg) && (typ === void 0 ? !("typ" in objWithAlg) || isTyp(objWithAlg.typ, "JWT") : isTyp(objWithAlg.typ, typ)) && !("crit" in objWithAlg);
   }
   return false;
 }
@@ -7512,12 +7662,12 @@ var sign = async (payload, privateKey, alg = "HS256") => {
 };
 var verify = async (token, publicKey, algOrOptions) => {
   if (!algOrOptions) throw new JwtAlgorithmRequired();
-  const { alg, iss, nbf = true, exp = true, iat = true, aud } = typeof algOrOptions === "string" ? { alg: algOrOptions } : algOrOptions;
+  const { alg, iss, nbf = true, exp = true, iat = true, aud, typ } = typeof algOrOptions === "string" ? { alg: algOrOptions } : algOrOptions;
   if (!alg) throw new JwtAlgorithmRequired();
   const tokenParts = token.split(".");
   if (tokenParts.length !== 3) throw new JwtTokenInvalid(token);
   const { header, payload } = decode(token);
-  if (!isTokenHeader(header)) throw new JwtHeaderInvalid(header);
+  if (!isTokenHeader(header, typ)) throw new JwtHeaderInvalid(header);
   if (header.alg !== alg) throw new JwtAlgorithmMismatch(alg, header.alg);
   const now = Math.floor(Date.now() / 1e3);
   if (nbf && payload.nbf !== void 0) {
@@ -7545,6 +7695,7 @@ var verify = async (token, publicKey, algOrOptions) => {
   } catch {
     throw new JwtTokenInvalid(token);
   }
+  if (encodeSignaturePart(signature.buffer) !== tokenParts[2]) throw new JwtTokenInvalid(token);
   if (!await verifying(publicKey, alg, signature, utf8Encoder.encode(headerPayload))) throw new JwtTokenSignatureMismatched(token);
   return payload;
 };
@@ -7556,7 +7707,7 @@ var symmetricAlgorithms = [
 var verifyWithJwks = async (token, options, init) => {
   const verifyOpts = options.verification || {};
   const header = decodeHeader(token);
-  if (!isTokenHeader(header)) throw new JwtHeaderInvalid(header);
+  if (!isTokenHeader(header, verifyOpts.typ)) throw new JwtHeaderInvalid(header);
   if (!header.kid) throw new JwtHeaderRequiresKid(header);
   if (symmetricAlgorithms.includes(header.alg)) throw new JwtSymmetricAlgorithmNotAllowed(header.alg);
   if (!options.allowedAlgorithms.includes(header.alg)) throw new JwtAlgorithmNotAllowed(header.alg, options.allowedAlgorithms);
@@ -8733,23 +8884,22 @@ var bodyLimit = (options) => {
     const hasTransferEncoding = c.req.raw.headers.has("transfer-encoding");
     if (c.req.raw.headers.has("content-length") && !hasTransferEncoding) return parseInt(c.req.raw.headers.get("content-length") || "0", 10) > maxSize ? onError(c) : next();
     let size = 0;
-    const chunks = [];
+    let buffer = /* @__PURE__ */ new Uint8Array(0);
     const rawReader = c.req.raw.body.getReader();
     for (; ; ) {
       const { done, value } = await rawReader.read();
       if (done) break;
+      const offset = size;
       size += value.length;
       if (size > maxSize) return onError(c);
-      chunks.push(value);
+      if (size > buffer.length) {
+        const grown = new Uint8Array(Math.min(maxSize, Math.max(size, buffer.length * 2)));
+        grown.set(buffer.subarray(0, offset));
+        buffer = grown;
+      }
+      buffer.set(value, offset);
     }
-    const requestInit = {
-      body: new ReadableStream({ start(controller) {
-        for (const chunk of chunks) controller.enqueue(chunk);
-        controller.close();
-      } }),
-      duplex: "half"
-    };
-    c.req.raw = new Request(c.req.raw, requestInit);
+    c.req.raw = new Request(c.req.raw, { body: buffer.subarray(0, size) });
     return next();
   };
 };
@@ -9760,6 +9910,27 @@ async function closeShift(env, input) {
 // src/index.ts
 init_utils();
 
+// src/ui/launch.ts
+init_utils();
+var CRONS = [["* * * * *", "\u0627\u062F\u0627\u0645\u0647\u0654 \u0635\u0641\u060C \u0631\u0633\u06CC\u062F\u0647\u0627 \u0648 \u0634\u0631\u0648\u0639 \u062C\u0628\u0631\u0627\u0646\u06CC \u062A\u0648\u0644\u062F"], ["30 4 * * *", "\u062A\u0648\u0644\u062F\u061B \u0633\u0627\u0639\u062A \u06F8 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646"], ["0 5 * * *", "\u0622\u0628\u200C\u0648\u0647\u0648\u0627\u061B \u0633\u0627\u0639\u062A \u06F8:\u06F3\u06F0 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646"], ["30 19 * * *", "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC\u061B \u0633\u0627\u0639\u062A \u06F2\u06F3 \u062A\u0647\u0631\u0627\u0646"], ["0 20 1 * *", "\u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647\u061B \u0631\u0648\u0632 \u0627\u0648\u0644 \u0645\u0627\u0647 \u0645\u06CC\u0644\u0627\u062F\u06CC\u060C \u06F2\u06F3:\u06F3\u06F0 \u062A\u0647\u0631\u0627\u0646"]];
+function launchPage(settings, userName, build) {
+  return appShell({ title: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631", role: "admin", active: "launch", userName, cafeName: settings.cafe_name, body: `<div class="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
+    ${pageHeader({ title: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631", subtitle: "\u0686\u06A9\u200C\u0644\u06CC\u0633\u062A \u0648\u0627\u0642\u0639\u06CC \u0628\u0631\u0627\u06CC \u062A\u062D\u0648\u06CC\u0644\u061B \u0646\u0647 \u062A\u0636\u0645\u06CC\u0646 \u0628\u06CC\u200C\u0646\u0642\u0635\u200C\u0628\u0648\u062F\u0646 \u06CC\u0627 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u0622\u0632\u0645\u0648\u0646 \u0639\u0645\u0644\u06CC", iconName: "shield", actions: '<a class="btn btn-ghost btn-sm" href="/admin">\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u062F\u0627\u0634\u0628\u0648\u0631\u062F</a>' })}
+    <section class="glass rounded-2xl p-4 mb-4"><h2 class="font-bold">\u0648\u0636\u0639\u06CC\u062A \u0628\u0631\u0631\u0633\u06CC \u062E\u0648\u0627\u0646\u062F\u0646\u06CC</h2><p class="hint">\u0627\u06CC\u0646 \u0628\u0631\u0631\u0633\u06CC \u067E\u06CC\u0627\u0645 \u0627\u0631\u0633\u0627\u0644 \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F\u060C \u062A\u0646\u0638\u06CC\u0645\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u0646\u0645\u06CC\u200C\u062F\u0647\u062F \u0648 \u0645\u0642\u062F\u0627\u0631 \u06A9\u0644\u06CC\u062F\u0647\u0627 \u0631\u0627 \u0646\u0645\u0627\u06CC\u0634 \u0646\u0645\u06CC\u200C\u062F\u0647\u062F. \u0641\u0642\u0637 \u0645\u062F\u06CC\u0631 \u062F\u0633\u062A\u0631\u0633\u06CC \u062F\u0627\u0631\u062F.</p><p class="hint">\u0646\u0633\u062E\u0647: <bdi>${escapeHtml(build)}</bdi></p><button id="launch-refresh" type="button" class="btn btn-primary btn-sm mt-2">\u0628\u0631\u0631\u0633\u06CC \u0645\u062C\u062F\u062F</button><p id="launch-summary" class="hint" role="status" aria-live="polite">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC\u2026</p><div id="launch-checks" class="space-y-3 mt-3"></div></section>
+    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F1. \u06A9\u062F \u0648 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u0641\u0639\u0644\u06CC \u0631\u0627 \u062D\u0641\u0638 \u06A9\u0646\u06CC\u062F</h2><ol class="list-decimal list-inside text-sm leading-8 mt-3"><li>\u0627\u0632 Worker \u0648 D1 \u0641\u0639\u0644\u06CC \u0628\u06A9\u0627\u067E \u062E\u0635\u0648\u0635\u06CC \u0628\u06AF\u06CC\u0631\u06CC\u062F\u061B \u0628\u0631\u0627\u06CC \u0627\u0631\u062A\u0642\u0627 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u062A\u0627\u0632\u0647 \u0646\u0633\u0627\u0632\u06CC\u062F.</li><li>\u06A9\u062F \u06A9\u0627\u0645\u0644 \u0631\u0627 \u062F\u0631 \u0647\u0645\u0627\u0646 Worker \u0645\u0646\u062A\u0634\u0631 \u06A9\u0646\u06CC\u062F\u061B Binding \u0627\u0632 \u0646\u0648\u0639 D1 \u0648 \u0646\u0627\u0645 \u062F\u0642\u06CC\u0642 <bdi>DB</bdi> \u0628\u0627\u06CC\u062F \u0628\u0647 \u0647\u0645\u0627\u0646 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u0641\u0639\u0644\u06CC \u0645\u062A\u0635\u0644 \u0628\u0627\u0634\u062F.</li><li>Compatibility date \u0631\u0627 <bdi>2026-10-01</bdi> \u06CC\u0627 \u0647\u0645\u0627\u0646 \u0646\u0633\u062E\u0647\u0654 \u0622\u0632\u0645\u0648\u062F\u0647\u0654 \u067E\u0631\u0648\u0698\u0647 \u0642\u0631\u0627\u0631 \u062F\u0647\u06CC\u062F\u061B \u0627\u06CC\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 \u0628\u0647 nodejs_compat \u0646\u06CC\u0627\u0632 \u0646\u062F\u0627\u0631\u062F.</li><li>\u0627\u0632 \xAB\u0628\u0631\u0631\u0633\u06CC \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633\xBB \u0633\u0627\u062E\u062A\u0627\u0631 \u0631\u0627 \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F\u061B \u0641\u0642\u0637 \u0628\u0627 \u0628\u06A9\u0627\u067E/\u062A\u0623\u06CC\u06CC\u062F \u0627\u0631\u062A\u0642\u0627\u06CC \u0627\u0641\u0632\u0627\u06CC\u0634\u06CC \u0627\u0646\u062C\u0627\u0645 \u062F\u0647\u06CC\u062F. schema \u0646\u0645\u0648\u0646\u0647 \u0631\u0627 \u0631\u0648\u06CC \u062F\u0627\u062F\u0647\u0654 \u0648\u0627\u0642\u0639\u06CC \u0627\u062C\u0631\u0627 \u0646\u06A9\u0646\u06CC\u062F.</li></ol><a href="/admin/system" class="btn btn-ghost btn-sm mt-2">\u0628\u0631\u0631\u0633\u06CC \u0648 \u0628\u06A9\u0627\u067E \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633</a></section>
+    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F2. Variables and Secrets \u062F\u0631 \u0647\u0645\u0627\u0646 Worker</h2><div class="table-wrap mt-3"><table class="data"><thead><tr><th>\u0646\u0627\u0645 \u062F\u0642\u06CC\u0642</th><th>\u0646\u0648\u0639</th><th>\u06A9\u0627\u0631\u0628\u0631\u062F / \u0645\u0642\u062F\u0627\u0631</th></tr></thead><tbody>
+      <tr><td dir="ltr">JWT_SECRET</td><td>Secret</td><td>\u062A\u0635\u0627\u062F\u0641\u06CC \u062D\u062F\u0627\u0642\u0644 \u06F3\u06F2 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631\u061B \u06A9\u0644\u06CC\u062F \u0645\u0648\u062C\u0648\u062F \u0631\u0627 \u0628\u06CC\u200C\u062F\u0644\u06CC\u0644 \u0639\u0648\u0636 \u0646\u06A9\u0646\u06CC\u062F (\u0646\u0634\u0633\u062A\u200C\u0647\u0627 \u0628\u0627\u0637\u0644 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F).</td></tr>
+      <tr><td dir="ltr">FALLBACK_ENCRYPTION_KEY</td><td>Secret</td><td>\u06F3\u06F2 \u0628\u0627\u06CC\u062A \u062A\u0635\u0627\u062F\u0641\u06CC Base64\u061B \u0647\u0645\u0627\u0646 \u06A9\u0644\u06CC\u062F \u0642\u0628\u0644\u06CC \u0635\u0641 \u0631\u0627 \u062D\u0641\u0638 \u06A9\u0646\u06CC\u062F. \u062A\u0639\u0648\u06CC\u0636 \u06A9\u0644\u06CC\u062F\u060C \u062F\u0627\u062F\u0647\u0654 \u0642\u062F\u06CC\u0645\u06CC \u0631\u0627 \u0646\u0627\u062E\u0648\u0627\u0646\u0627 \u0645\u06CC\u200C\u06A9\u0646\u062F.</td></tr>
+      <tr><td dir="ltr">TELEGRAM_BOT_TOKEN / BALE_BOT_TOKEN</td><td>Secret \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>\u062A\u0648\u06A9\u0646 \u0647\u0631 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628\u06CC\u061B \u0628\u0647\u200C\u062C\u0627\u06CC \u0622\u0646 \u0645\u06CC\u200C\u062A\u0648\u0627\u0646 \u062A\u0648\u06A9\u0646 \u0631\u0627 \u062F\u0631 \u0641\u0631\u0645 \u0627\u062F\u0645\u06CC\u0646 \u0628\u0647\u200C\u0635\u0648\u0631\u062A \u0631\u0645\u0632\u200C\u0634\u062F\u0647 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0631\u062F. Secret \u0627\u0648\u0644\u0648\u06CC\u062A \u062F\u0627\u0631\u062F.</td></tr>
+      <tr><td dir="ltr">OPENWEATHER_API_KEY</td><td>Secret \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>\u0628\u0631\u0627\u06CC \u0647\u0648\u0627 \u0648 advice\u061B \u0634\u0647\u0631 \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u06A9\u0627\u0641\u0647 \u0630\u062E\u06CC\u0631\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F. \u06A9\u0644\u06CC\u062F \u0641\u0631\u0645 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 Secret\u0650 \u0645\u0648\u062C\u0648\u062F \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.</td></tr>
+      <tr><td dir="ltr">TZ_NAME</td><td>Text</td><td dir="ltr">Asia/Tehran</td></tr><tr><td dir="ltr">SESSION_HOURS</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>12\u061B \u0645\u0642\u062F\u0627\u0631 \u0645\u062C\u0627\u0632 \u06F1 \u062A\u0627 \u06F1\u06F6\u06F8 \u0633\u0627\u0639\u062A.</td></tr><tr><td dir="ltr">CUSTOMER_SESSION_DAYS</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>30\u061B \u0645\u0642\u062F\u0627\u0631 \u0645\u062C\u0627\u0632 \u06F1 \u062A\u0627 \u06F9\u06F0 \u0631\u0648\u0632.</td></tr><tr><td dir="ltr">APP_URL</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>\u0631\u06CC\u0634\u0647\u0654 HTTPS \u0647\u0645\u06CC\u0646 \u0633\u0627\u06CC\u062A\u061B \u0628\u062F\u0648\u0646 \u0645\u0633\u06CC\u0631 \u067E\u0646\u0644\u060C query \u06CC\u0627 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0648\u0631\u0648\u062F.</td></tr>
+    </tbody></table></div><p class="hint">sms.ir \u0641\u0642\u0637 \u0627\u06AF\u0631 \u0639\u0645\u062F\u0627\u064B SMS \u0648\u0627\u0642\u0639\u06CC \u0631\u0627 \u0641\u0639\u0627\u0644 \u0645\u06CC\u200C\u06A9\u0646\u06CC\u062F: SMSIR_API_KEY \u0628\u0647\u200C\u0635\u0648\u0631\u062A Secret \u0648 SMS_SENDER \u0634\u0645\u0627\u0631\u0647\u0654 \u062E\u0637\u060C \u0628\u0627 \u0633\u0631\u0648\u06CC\u0633 smsir. \u0628\u0631\u0627\u06CC \u0631\u0648\u0634 \u0641\u0639\u0644\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0646\u06CC\u0627\u0632\u06CC \u0628\u0647 \u0641\u0639\u0627\u0644\u200C\u06A9\u0631\u062F\u0646 SMS \u067E\u0648\u0644\u06CC \u0646\u06CC\u0633\u062A.</p><p class="hint">\u06A9\u0644\u06CC\u062F\u0647\u0627 \u0631\u0627 \u062F\u0631 \u06A9\u062F\u060C Git\u060C \u0686\u062A\u060C \u0639\u06A9\u0633 \u0635\u0641\u062D\u0647 \u06CC\u0627 \u0644\u06CC\u0646\u06A9 \u0642\u0631\u0627\u0631 \u0646\u062F\u0647\u06CC\u062F. \u0628\u0639\u062F \u0627\u0632 \u062A\u063A\u06CC\u06CC\u0631 \u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u060C \u0646\u0633\u062E\u0647\u0654 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A Worker \u0631\u0627 Deploy \u06A9\u0646\u06CC\u062F.</p></section>
+    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F3. \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC \u062F\u0631 Triggers \u2192 Cron Triggers</h2><p class="hint">\u0647\u0631 \u067E\u0646\u062C \u0639\u0628\u0627\u0631\u062A \u0631\u0627 \u062C\u062F\u0627 \u062B\u0628\u062A \u06A9\u0646\u06CC\u062F\u061B \u0647\u0645\u0647 UTC \u0647\u0633\u062A\u0646\u062F. \u06A9\u067E\u06CC \u0641\u0627\u06CC\u0644 Worker \u0622\u0646\u200C\u0647\u0627 \u0631\u0627 \u0627\u06CC\u062C\u0627\u062F \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F. \u062A\u0623\u062E\u06CC\u0631 \u0627\u0646\u062A\u0634\u0627\u0631 \u062A\u0646\u0638\u06CC\u0645 Cron \u062F\u0631 Cloudflare \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0631\u062E \u062F\u0647\u062F\u061B \u0627\u062C\u0631\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC \u0631\u0627 \u062F\u0631 Observability \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.</p><ul class="space-y-2 mt-3">${CRONS.map(([cron, label]) => `<li class="flex flex-wrap gap-2 items-center"><code dir="ltr" class="badge tone-info">${cron}</code><span class="text-sm">${label}</span></li>`).join("")}</ul><p class="hint">\u0641\u0639\u0627\u0644\u200C\u0628\u0648\u062F\u0646 Cron \u0627\u0632 \u0627\u06CC\u0646 \u0635\u0641\u062D\u0647 \u0642\u0627\u0628\u0644 \u062A\u0623\u06CC\u06CC\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0646\u06CC\u0633\u062A. \u0628\u062F\u0648\u0646 Cron\u060C \u0628\u0633\u062A\u0647\u200C\u0634\u062F\u0646 \u0645\u0631\u0648\u0631\u06AF\u0631 \u0646\u0628\u0627\u06CC\u062F \u0628\u0627 \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0634\u062A\u0628\u0627\u0647 \u06AF\u0631\u0641\u062A\u0647 \u0634\u0648\u062F.</p></section>
+    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F4. \u062A\u0646\u0638\u06CC\u0645 \u0628\u0631\u0646\u0627\u0645\u0647 \u0648 \u0622\u0632\u0645\u0648\u0646 \u062A\u062D\u0648\u06CC\u0644</h2><ol class="list-decimal list-inside text-sm leading-8 mt-3"><li>\u0646\u0627\u0645/\u0634\u0647\u0631\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u0647\u0627\u060C \u0645\u0646\u0648 \u0648 \u0642\u0627\u0644\u0628\u200C\u0647\u0627 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u0631\u0645\u0632\u0647\u0627\u06CC \u0646\u0645\u0648\u0646\u0647 \u0631\u0627 \u062A\u063A\u06CC\u06CC\u0631 \u062F\u0647\u06CC\u062F.</li><li>\u062F\u0631 \u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \xAB\u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646\xBB \u0648 \u0645\u0642\u0635\u062F \u062E\u0635\u0648\u0635\u06CC \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u062F\u06A9\u0645\u0647\u0654 \u0630\u062E\u06CC\u0631\u0647\u0654 \u0622\u0646 \u062C\u062F\u0627 \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0639\u0645\u0648\u0645\u06CC \u0627\u0633\u062A.</li><li>\u062F\u0631 \u0628\u0627\u062A Start \u0628\u0632\u0646\u06CC\u062F\u061B \u0627\u0628\u062A\u062F\u0627 \u0628\u0631\u0631\u0633\u06CC \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u062F\u0648\u0646 \u0627\u0631\u0633\u0627\u0644 \u0648 \u0633\u067E\u0633 \u0641\u0642\u0637 \u0628\u0627 \u062A\u0635\u0645\u06CC\u0645 \u062E\u0648\u062F\u062A\u0627\u0646 \u067E\u06CC\u0627\u0645 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0628\u0641\u0631\u0633\u062A\u06CC\u062F.</li><li>\u0628\u0627 \u0645\u0634\u062A\u0631\u06CC \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0631\u0636\u0627\u06CC\u062A\u200C\u062F\u0627\u0631\u060C \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u0631\u0633\u06CC\u062F\u060C \u0627\u0635\u0644\u0627\u062D \u0641\u0627\u06A9\u062A\u0648\u0631\u060C \u062A\u0648\u0644\u062F \u0627\u0645\u0631\u0648\u0632 \u0648 \u0648\u0636\u0639\u06CC\u062A \u0635\u0641 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F. \u062B\u0628\u062A/\u062A\u062D\u0648\u06CC\u0644 \u0631\u0627 \u0627\u0632 \u0647\u0645 \u062C\u062F\u0627 \u0628\u062F\u0627\u0646\u06CC\u062F.</li><li>\u0633\u0627\u06CC\u062A HTTPS \u0631\u0627 \u062F\u0631 Chrome/Edge \u0646\u0635\u0628 \u06A9\u0646\u06CC\u062F\u061B \u062F\u0631 \u0622\u06CC\u0641\u0648\u0646 Safari \u2192 Share \u2192 Add to Home Screen. \u0639\u0645\u0644\u06CC\u0627\u062A \u062D\u0633\u0627\u0628 \u0648 \u0645\u0627\u0644\u06CC \u0622\u0641\u0644\u0627\u06CC\u0646 \u0646\u06CC\u0633\u062A\u0646\u062F.</li><li>\u062F\u0633\u062A\u0631\u0633\u06CC \u06A9\u0627\u0631\u0645\u0646\u062F \u0645\u062D\u062F\u0648\u062F\u060C \u062E\u0631\u0648\u062C \u0645\u0648\u0641\u0642\u060C \u0628\u06A9\u0627\u067E/\u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0631\u0648\u06CC DB \u062C\u062F\u0627 \u0648 \u062B\u0628\u062A \u062E\u0637\u0627\u0647\u0627 \u0631\u0627 \u0642\u0628\u0644 \u0627\u0632 \u062A\u062D\u0648\u06CC\u0644 \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F.</li></ol><div class="flex gap-2 flex-wrap mt-3"><a href="/admin/settings" class="btn btn-ghost btn-sm">\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0634\u06AF\u0627\u0647</a><a href="/admin/fallback" class="btn btn-primary btn-sm">\u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627</a><a href="/admin/staff" class="btn btn-ghost btn-sm">\u06A9\u0627\u0631\u0645\u0646\u062F\u0627\u0646 \u0648 \u062F\u0633\u062A\u0631\u0633\u06CC</a></div></section>
+    <section class="glass rounded-2xl p-5"><h2 class="font-bold">\u062D\u062F\u0648\u062F \u0646\u0633\u062E\u0647\u0654 \u0642\u0627\u0628\u0644 \u0627\u0631\u0627\u0626\u0647</h2><p class="hint">\u0627\u06CC\u0646 \u0646\u0633\u062E\u0647 \u0628\u0631\u0627\u06CC \u06CC\u06A9 \u06A9\u0627\u0641\u0647 \u062F\u0631 \u06CC\u06A9 Worker/D1 \u0627\u0633\u062A\u061B \u0633\u0627\u0645\u0627\u0646\u0647\u0654 \u0686\u0646\u062F\u0645\u0633\u062A\u0627\u062C\u0631\u06CC\u060C \u062F\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u062E\u062A\u060C \u06AF\u0648\u0627\u0647\u06CC \u062D\u0633\u0627\u0628\u0631\u0633\u06CC \u0627\u0645\u0646\u06CC\u062A\u06CC \u06CC\u0627 \u062A\u0636\u0645\u06CC\u0646 \u062A\u062D\u0648\u06CC\u0644 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A. \u0628\u0631\u0627\u06CC \u06A9\u0627\u0641\u0647\u0654 \u062F\u06CC\u06AF\u0631\u060C Worker/D1/Secret \u062C\u062F\u0627 \u0648 \u0633\u06CC\u0627\u0633\u062A \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0648 \u062D\u0631\u06CC\u0645 \u062E\u0635\u0648\u0635\u06CC \u062C\u062F\u0627 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A. \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0646\u0645\u0648\u0646\u0647 \u0648 \u0628\u06A9\u0627\u067E \u0648\u0627\u0642\u0639\u06CC \u0645\u0634\u062A\u0631\u06CC \u0631\u0627 \u062F\u0631 \u062F\u0645\u0648 \u0646\u0634\u0627\u0646 \u0646\u062F\u0647\u06CC\u062F.</p></section>
+    </div>`, scripts: `(function(){var busy=false;async function check(){if(busy)return;busy=true;var button=document.getElementById('launch-refresh');setLoading(button,true);try{var r=await api('/api/admin/launch');var box=document.getElementById('launch-checks');box.textContent='';r.checks.forEach(function(item){var card=document.createElement('article');card.className='rounded-xl border border-white/10 p-3';var title=document.createElement('h3');title.className='font-bold text-sm';title.textContent=({pass:'\u2713 \u0642\u0627\u0628\u0644 \u0628\u0631\u0631\u0633\u06CC \u0645\u062D\u0644\u06CC',blocker:'\u26D4 \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0631\u0641\u0639',warning:'\u25B3 \u062A\u0648\u062C\u0647',manual:'\u25A1 \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u06CC \u0644\u0627\u0632\u0645'}[item.state]||'\u0628\u0631\u0631\u0633\u06CC')+' \xB7 '+item.title;var detail=document.createElement('p');detail.className='hint';detail.textContent=item.detail;card.append(title,detail);if(item.href&&item.href.startsWith('/admin')){var a=document.createElement('a');a.href=item.href;a.className='btn btn-ghost btn-sm mt-2';a.textContent='\u0631\u0641\u062A\u0646 \u0628\u0647 \u0628\u062E\u0634 \u0645\u0631\u0628\u0648\u0637';card.appendChild(a);}box.appendChild(card);});document.getElementById('launch-summary').textContent=fa(r.blockers)+' \u0645\u0648\u0631\u062F \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0631\u0641\u0639 \xB7 '+fa(r.manual)+' \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u06CC\u061B \u0627\u06CC\u0646 \u0646\u062A\u06CC\u062C\u0647 \u0645\u062C\u0648\u0632 \u0641\u0631\u0648\u0634 \u06CC\u0627 \u062A\u0636\u0645\u06CC\u0646 \u0633\u0644\u0627\u0645\u062A \u06A9\u0627\u0645\u0644 \u0646\u06CC\u0633\u062A. \u0628\u0631\u0631\u0633\u06CC: '+new Date(r.checkedAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'});}catch(e){document.getElementById('launch-summary').textContent='\u0628\u0631\u0631\u0633\u06CC \u0627\u0646\u062C\u0627\u0645 \u0646\u0634\u062F\u061B \u0648\u0636\u0639\u06CC\u062A \u0633\u0627\u0644\u0645 \u0641\u0631\u0636 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. '+e.message;}finally{busy=false;setLoading(button,false);}}document.getElementById('launch-refresh').addEventListener('click',check);check();})();` });
+}
+
 // src/ui/app-icons.ts
 var APP_ICON_192 = "iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAADr0lEQVR42u3dP24UPRjA4RyBDkoKCii3TDra0KCUSFvS5gLbcIU9QwouQJlT5BQcA0uLBmsCw2R2NH7f9SP9mq/4XGwejT1/bK7evX4lLe7KTyCABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkgCSAAJIAEkgCSABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkgASQAJIAEkgKQLB/T104efP76cenq4WzbI55u3wyClhoMAtHWPx9vhb3bY784f5Hh/vWyQ798+nj8IQPkuP3EGAWjTbt6/qaeM8p/LBil/72GQMg21GgSglpNX23mn/I+dT175AK1y+SmtPki3l59kgNa65YkzCEBbt8qyox6kLIQbDgLQ1pWb9uHPVtZDDQdxC5b1Nn6Vh0CrrKM9BEoJaLSUbngT7k4+65PoOBPZKoMAlPJ2bHQlczsGUANAaykEaNPqp8CmMICW3P4MLX6UXA+yeP1bKJ8/CEDyJFoCSAAJIAEkASSABJAAWv85cv3+qLcAAggggAACCCCAAAIIIIAAat7Tw135WY731+m2mAEUscfj7WG/W/ytHED6s90sOCOAMAKoj0VSzOURQJkqPx1AAJ27vg41nQHU5kJSV2+wnzmdxTEEUJQHiWWJUxbLMzHFOVAGoHBPog/73RxGQdZDAAV9lVFv3/5XEe7LAIr7Lqz4mL4URVgMART6ZeroDKu/PmMECKAXnGXzvLYXIYASfM5RHyLzvMUHRQLU0fdAExNZ23OJAMoBaPoi1HAWAyjNF4kx7+cBSgOoPiA7zr0YQGkATfxuDZ9KA5QG0MSzaYAAAgggUxhAFtEAuY0HCCAPEgHyKgMgL1MB8jkHQD4o80EZQD5pBchH9QDZ1gOQjYU2FtrabGszQA5XAMjxLgA5YAogOeIOIIdsAuSYX4AcNA6QJ9H+qQOAAAIIIIAAulBAC3YdZCzdchgggAACCCCAAAIIoISAyi/uuwuAGOpITzhAp310L/3EM1Rt94kC9Hs33ZxNLT42Beg/l6KJE3GivUvv7cKTANDAKPKrj9OHO33SyQFomNRmbrfb7JJTJtmCu2c6mQDVF6QiqdXUxk16QKN7/i3rcIF84YAEkAASQBJA6gyQ3WGX8U0IQAABBBBAAggggAACyG28ABJAAkgCSAAJIAEkASSABJAAkgASQAJIAAkgCSABJIAEkASQABJAAkgCSAAJIAEkASSABJAAEkASQAJIAAkgCSABJIAEkASQABJAAkga9QtRgPNlZgjPPgAAAABJRU5ErkJggg==";
 var APP_ICON_512 = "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";
@@ -10223,7 +10394,7 @@ function landingPage(settings) {
     {
       icon: "gift",
       title: "\u0647\u062F\u06CC\u0647 \u062A\u0648\u0644\u062F",
-      desc: `\u062F\u0631 \u0631\u0648\u0632 \u062A\u0648\u0644\u062F\u062A \u06CC\u06A9 \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 ${birthday} \u062F\u0631\u0635\u062F\u06CC \u0627\u062E\u062A\u0635\u0627\u0635\u06CC \u0628\u0631\u0627\u06CC\u062A \u067E\u06CC\u0627\u0645\u06A9 \u0645\u06CC\u200C\u0634\u0648\u062F.`
+      desc: `\u0628\u0627 \u062B\u0628\u062A \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0648 \u0631\u0636\u0627\u06CC\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645\u060C \u0627\u0645\u06A9\u0627\u0646 \u062F\u0631\u06CC\u0627\u0641\u062A \u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 ${birthday} \u062F\u0631\u0635\u062F\u06CC \u062A\u0648\u0644\u062F \u0631\u0627 \u062F\u0627\u0631\u06CC.`
     },
     {
       icon: "users",
@@ -10263,7 +10434,7 @@ function landingPage(settings) {
         </a>
 
         <p class="mt-3 text-[11px] text-cream/35">
-          \u06A9\u0645\u062A\u0631 \u0627\u0632 \u06CC\u06A9 \u062F\u0642\u06CC\u0642\u0647 \xB7 \u0641\u0642\u0637 \u0646\u0627\u0645\u060C \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644 \u0648 \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F
+          \u062B\u0628\u062A\u200C\u0646\u0627\u0645 \u0633\u0627\u062F\u0647 \xB7 \u0646\u0627\u0645 \u0648 \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644\u061B \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC \u0627\u0633\u062A
         </p>
 
         <a href="/me/login" class="inline-flex items-center gap-1.5 text-[11.5px] text-cream/45 hover:text-gold transition mt-4">
@@ -12694,9 +12865,9 @@ function adminDashboardPage(input) {
       </div>`;
   }).join("");
   const jobs = [
-    { key: "churn", title: "\u067E\u06CC\u0634\u200C\u0628\u06CC\u0646\u06CC \u0631\u06CC\u0632\u0634", desc: "\u067E\u06CC\u0627\u0645\u06A9 \u062F\u0644\u062A\u0646\u06AF\u06CC", iconName: "trending" },
+    { key: "churn", title: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631", desc: "\u0628\u0631\u0631\u0633\u06CC \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0648\u0627\u062C\u062F \u0634\u0631\u0627\u06CC\u0637", iconName: "trending" },
     { key: "birthday", title: "\u062A\u0628\u0631\u06CC\u06A9 \u062A\u0648\u0644\u062F", desc: "\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0627\u062E\u062A\u0635\u0627\u0635\u06CC", iconName: "gift" },
-    { key: "weather", title: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627", desc: "\u067E\u06CC\u0627\u0645\u06A9 \u0631\u0648\u0632\u0627\u0646\u0647", iconName: "sun" },
+    { key: "weather", title: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627", desc: "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u067E\u06CC\u0627\u0645 \u0645\u0637\u0627\u0628\u0642 \u0631\u0648\u0634 \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647", iconName: "sun" },
     { key: "maintenance", title: "\u0646\u06AF\u0647\u062F\u0627\u0631\u06CC", desc: "\u0628\u0627\u0632\u0645\u062D\u0627\u0633\u0628\u0647 \u0648 \u067E\u0627\u06A9\u200C\u0633\u0627\u0632\u06CC", iconName: "refresh" },
     { key: "monthly", title: "\u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647", desc: "\u0628\u0631\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646\u200C\u0647\u0627", iconName: "chart" }
   ];
@@ -12712,7 +12883,7 @@ function adminDashboardPage(input) {
             ${run && run.at ? `\u0622\u062E\u0631\u06CC\u0646 \u0627\u062C\u0631\u0627: ${formatJalaliDateTime(run.at)}` : job.desc}
           </div>
         </div>
-        <button type="button" data-job="${job.key}" class="run-job btn btn-ghost btn-sm !px-2.5" title="\u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC">
+        <button type="button" data-job="${job.key}" class="run-job btn btn-ghost btn-sm !px-2.5" title="\u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC"><span>\u0627\u062C\u0631\u0627</span>
           ${icon("refresh", "w-3.5 h-3.5")}
         </button>
       </div>`;
@@ -12723,7 +12894,7 @@ function adminDashboardPage(input) {
     title: "\u062F\u0627\u0634\u0628\u0648\u0631\u062F",
     subtitle: `\u0627\u0645\u0631\u0648\u0632 ${todayLabel} \u2014 ${monthLabel}`,
     iconName: "chart",
-    actions: `<a href="/staff" class="btn btn-primary btn-sm">${icon("receipt", "w-4 h-4")} \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631</a>
+    actions: `<a href="/admin/launch" class="btn btn-ghost btn-sm">${icon("shield", "w-4 h-4")} \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631</a><a href="/staff" class="btn btn-primary btn-sm">${icon("receipt", "w-4 h-4")} \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631</a>
         <a href="/admin/settings" class="btn btn-ghost btn-sm">${icon("settings", "w-4 h-4")} \u062A\u0646\u0638\u06CC\u0645\u0627\u062A</a>`
   })}
 
@@ -12811,9 +12982,9 @@ function adminDashboardPage(input) {
                   <div class="mt-4 text-[10.5px] text-cream/45 leading-6 bg-white/[0.03] border border-white/5 rounded-xl p-3">${escapeHtml(weather.advice)}</div>
                 </div>` : `<div class="text-center py-6">
                   <div class="text-4xl mb-3 opacity-40">\u{1F324}\uFE0F</div>
-                  <div class="text-[12px] font-medium mb-1.5">\u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0641\u0639\u0627\u0644 \u0646\u06CC\u0633\u062A</div>
+                  <div class="text-[12px] font-medium mb-1.5">\u0622\u0628\u200C\u0648\u0647\u0648\u0627\u061B \u0628\u0631\u0631\u0633\u06CC \u062F\u0631 \u0635\u0648\u0631\u062A \u0646\u06CC\u0627\u0632</div>
                   <p class="text-[10.5px] text-cream/40 leading-6 mb-4">${escapeHtml(weather.error ?? "\u06A9\u0644\u06CC\u062F API \u0631\u0627 \u062A\u0646\u0638\u06CC\u0645 \u06A9\u0646\u06CC\u062F")}</p>
-                  <a href="/admin/settings" class="btn btn-ghost btn-sm">${icon("settings", "w-3.5 h-3.5")} \u067E\u06CC\u06A9\u0631\u0628\u0646\u062F\u06CC</a>
+                  <button id="dashboard-weather-check" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u0622\u0628\u200C\u0648\u0647\u0648\u0627</button><p id="dashboard-weather-result" class="hint whitespace-pre-line" role="status"></p>
                 </div>`}
         </div>`
   })}
@@ -12844,9 +13015,9 @@ function adminDashboardPage(input) {
       ${panel({
     title: "\u062C\u0627\u0628\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631",
     iconName: "refresh",
-    body: `<div>${jobsHtml}</div>
+    body: `<div>${jobsHtml}</div><p id="job-run-result" class="hint px-4 py-3" role="status" aria-live="polite">\u0646\u062A\u06CC\u062C\u0647\u0654 \u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC \u0627\u06CC\u0646\u062C\u0627 \u0646\u0645\u0627\u06CC\u0634 \u062F\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
           <div class="px-4 py-3 text-[9.5px] text-cream/30 leading-5 border-t border-white/5">
-            \u062C\u0627\u0628\u200C\u0647\u0627 \u0637\u0628\u0642 \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC Cron \u0627\u062C\u0631\u0627 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC \u0628\u0631\u0627\u06CC \u062A\u0633\u062A \u0627\u0633\u062A \u0648 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u067E\u06CC\u0627\u0645\u06A9 \u062A\u06A9\u0631\u0627\u0631\u06CC \u0627\u0631\u0633\u0627\u0644 \u0646\u06A9\u0646\u062F.
+            \u0627\u062C\u0631\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0641\u0642\u0637 \u0628\u0627 Cron \u0641\u0639\u0627\u0644 \u0627\u0633\u062A. \u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F\u061B \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0628\u0627 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0645\u062A\u0641\u0627\u0648\u062A \u0627\u0633\u062A. \u0648\u0636\u0639\u06CC\u062A \u0635\u0641 \u0631\u0627 \u062F\u0631 \u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.
           </div>`
   })}
     </div>
@@ -12878,15 +13049,18 @@ function adminDashboardPage(input) {
     async function check(){try{var data=await api('/api/admin/system/checks');$('#financial-checks-state').textContent=data.corrections.length?'\u0627\u0635\u0644\u0627\u062D \u0646\u06CC\u0645\u0647\u200C\u06A9\u0627\u0631\u0647 \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0628\u0631\u0631\u0633\u06CC \u0645\u062F\u06CC\u0631 \u0627\u0633\u062A.':'\u0627\u0635\u0644\u0627\u062D \u0646\u06CC\u0645\u0647\u200C\u06A9\u0627\u0631\u0647\u200C\u0627\u06CC \u062F\u0631 \u0628\u0631\u0631\u0633\u06CC \u0641\u0639\u0644\u06CC \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.';var box=$('#financial-checks-items');box.textContent='';data.corrections.forEach(function(item){var b=document.createElement('button');b.className='btn btn-ghost btn-sm';b.textContent='\u0628\u0631\u0631\u0633\u06CC \u0648 \u062A\u06A9\u0645\u06CC\u0644 #'+fa(item.original_id)+' \u2190 #'+fa(item.replacement_id);b.addEventListener('click',async function(){if(!await confirmAction({title:'\u062A\u06A9\u0645\u06CC\u0644 \u0627\u0635\u0644\u0627\u062D \u0645\u062A\u0648\u0642\u0641\u200C\u0634\u062F\u0647',message:'\u0627\u0635\u0644 \u0641\u0627\u06A9\u062A\u0648\u0631 #'+item.original_id+' \u0628\u0627 \u0645\u0628\u0644\u063A '+moneyFa(item.old_amount)+' \u0628\u0627\u0637\u0644 \u0648 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 #'+item.replacement_id+' \u0628\u0627 \u0645\u0628\u0644\u063A '+moneyFa(item.new_amount)+' \u062D\u0641\u0638 \u0634\u0648\u062F\u061F \u0627\u06CC\u0646 \u06A9\u0627\u0631 \u0631\u0648\u06CC \u0627\u0645\u062A\u06CC\u0627\u0632 \u0648 \u06AF\u0632\u0627\u0631\u0634 \u0635\u0646\u062F\u0648\u0642 \u0628\u0633\u062A\u0647 \u0647\u0645 \u0627\u062B\u0631 \u0645\u06CC\u200C\u06AF\u0630\u0627\u0631\u062F.',confirmText:'\u062A\u0623\u06CC\u06CC\u062F \u0648 \u062A\u06A9\u0645\u06CC\u0644'}))return;setLoading(b,true);try{await api('/api/admin/invoices/'+item.original_id+'/complete-correction',{method:'POST',body:{confirm:true,allowClosedShift:true}});toast('\u0627\u0635\u0644\u0627\u062D \u062A\u06A9\u0645\u06CC\u0644 \u0634\u062F\u061B \u0635\u0641\u062D\u0647 \u0631\u0627 \u0628\u0631\u0627\u06CC \u062A\u0627\u0632\u0647\u200C\u0634\u062F\u0646 \u0622\u0645\u0627\u0631 \u0628\u0627\u0632\u062E\u0648\u0627\u0646\u06CC \u06A9\u0646\u06CC\u062F.','success');await check();}catch(e){toast(e.message,'error');}finally{setLoading(b,false);}});box.appendChild(b);});}catch{ $('#financial-checks-state').textContent='\u0628\u0631\u0631\u0633\u06CC \u0627\u0646\u062C\u0627\u0645 \u0646\u0634\u062F\u061B \u0635\u0641\u062D\u0647 \u0631\u0627 \u0628\u0627\u0632\u062E\u0648\u0627\u0646\u06CC \u06A9\u0646\u06CC\u062F. \u0627\u06CC\u0646 \u0628\u0647 \u0645\u0639\u0646\u06CC \u0633\u0627\u0644\u0645\u200C\u0628\u0648\u062F\u0646 \u0647\u0645\u0647\u0654 \u062F\u0627\u062F\u0647\u200C\u0647\u0627 \u0646\u06CC\u0633\u062A.';}}
     check();
   })();
+  (function(){var b=document.getElementById('dashboard-weather-check');if(b)b.addEventListener('click',async function(){setLoading(b,true);try{var r=await api('/api/admin/weather');document.getElementById('dashboard-weather-result').textContent=r.message;}catch(e){document.getElementById('dashboard-weather-result').textContent=e.message;}finally{setLoading(b,false);}});})();
   (function () {
     $$('.run-job').forEach(function (button) {
       button.addEventListener('click', async function () {
         var job = button.dataset.job;
+        if(!await confirmAction({title:'\u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC \u06A9\u0627\u0631 \u062E\u0648\u062F\u06A9\u0627\u0631',message:'\u0627\u06CC\u0646 \u06A9\u0627\u0631 \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F \u0648 \u0628\u0633\u062A\u0647 \u0628\u0647 \u0646\u0648\u0639 \u06A9\u0627\u0631 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u06A9\u0648\u067E\u0646 \u0628\u0633\u0627\u0632\u062F \u06CC\u0627 \u067E\u06CC\u0627\u0645 \u0622\u0645\u0627\u062F\u0647/\u0627\u0631\u0633\u0627\u0644 \u06A9\u0646\u062F. \u062F\u0631 \u062D\u0627\u0644\u062A SMS \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0647\u0632\u06CC\u0646\u0647 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F. \u0627\u062C\u0631\u0627 \u0634\u0648\u062F\u061F',confirmText:'\u0628\u0644\u0647\u060C \u0627\u062C\u0631\u0627 \u0634\u0648\u062F'}))return;
         setLoading(button, true, '');
         try {
           var result = await api('/api/admin/jobs/' + encodeURIComponent(job), { method: 'POST' });
+          document.getElementById('job-run-result').textContent=result.message+' \u2014 \u0628\u0631\u0627\u06CC \u0622\u062E\u0631\u06CC\u0646 \u0648\u0636\u0639\u06CC\u062A \u0635\u0641\u060C \u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0631\u0627 \u0628\u0627\u0632 \u06A9\u0646\u06CC\u062F\u061B \u0622\u0645\u0627\u0631 \u0635\u0641\u062D\u0647 \u0628\u0627 \u0628\u0627\u0632\u062E\u0648\u0627\u0646\u06CC \u062A\u0627\u0632\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.';
           toast(result.message, result.ok ? 'success' : 'error');
-          setTimeout(function () { window.location.reload(); }, 1400);
+          setLoading(button,false);
         } catch (error) {
           toast(error.message, 'error');
           setLoading(button, false);
@@ -14257,7 +14431,7 @@ function adminSettingsPage(input) {
     </div>`;
   }).join("");
   const body = `
-  <div class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+  <div id="settings-editor" class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
     ${pageHeader({
     title: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0634\u06AF\u0627\u0647",
     subtitle: "\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u06A9\u200C\u0647\u0627\u060C \u0646\u0633\u0628\u062A \u0627\u0645\u062A\u06CC\u0627\u0632\u062F\u0647\u06CC\u060C \u0645\u0646\u0648 \u0648 \u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u06CC\u0633\u200C\u0647\u0627",
@@ -14265,6 +14439,7 @@ function adminSettingsPage(input) {
     actions: `<button type="button" id="save-settings" class="btn btn-primary btn-sm">${icon("check", "w-4 h-4")} \u0630\u062E\u06CC\u0631\u0647 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A</button>`
   })}
 
+    <div class="glass rounded-2xl p-4 mb-4"><p id="settings-save-state" class="hint" role="status" aria-live="polite">\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647\u200C\u0627\u06CC \u0646\u062F\u0627\u0631\u06CC\u062F.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p><p class="hint">\u0630\u062E\u06CC\u0631\u0647\u0654 \u0627\u0635\u0644\u06CC\u060C \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u0647\u0627\u060C \u0642\u0627\u0644\u0628\u200C\u0647\u0627 \u0648 \u0645\u0646\u0648 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F\u061B \u0628\u062E\u0634 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u062F\u06A9\u0645\u0647\u0654 \u0630\u062E\u06CC\u0631\u0647\u0654 \u062C\u062F\u0627 \u062F\u0627\u0631\u062F.</p><a href="/admin/launch" class="btn btn-ghost btn-sm mt-2">\u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0628\u0631\u0631\u0633\u06CC \u0627\u0646\u062A\u0634\u0627\u0631</a></div>
     <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-5">
       ${[
     { href: "#general", label: "\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647", iconName: "coffee" },
@@ -14609,6 +14784,14 @@ function adminSettingsPage(input) {
     }, {})
   )};
     var menuItems = ${jsonForScript(menu)};
+    var settingsRevision=${jsonForScript(input.revision ?? "initial")},saving=false,baseline='';
+    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
+    function draft(){return JSON.stringify({fields:fields().map(function(el){return [el.id||el.name,el.type==='checkbox'||el.type==='radio'?el.checked:el.value];}),menu:menuItems});}
+    function savedState(){document.getElementById('settings-save-state').textContent=saving?'\u062F\u0631 \u062D\u0627\u0644 \u0630\u062E\u06CC\u0631\u0647\u061B \u0644\u0637\u0641\u0627\u064B \u0635\u0628\u0631 \u06A9\u0646\u06CC\u062F\u2026':draft()!==baseline?'\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647 \u062F\u0627\u0631\u06CC\u062F\u061B \u0628\u0631\u0627\u06CC \u0627\u0639\u0645\u0627\u0644\u060C \u0630\u062E\u06CC\u0631\u0647 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F.':'\u0647\u0645\u0647\u0654 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0627\u06CC\u0646 \u0641\u0631\u0645 \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647\u200C\u0627\u0646\u062F.';}
+    window.addEventListener('beforeunload',function(event){if(draft()!==baseline){event.preventDefault();event.returnValue='';}});
+    document.getElementById('settings-editor').addEventListener('input',function(){setTimeout(savedState,0);});
+    document.getElementById('settings-editor').addEventListener('change',function(){setTimeout(savedState,0);});
+    document.getElementById('settings-editor').addEventListener('click',function(){setTimeout(savedState,0);});
 
     function smsParts(text) {
       var len = text.length;
@@ -14765,9 +14948,12 @@ function adminSettingsPage(input) {
     updatePointsPreview();
 
     async function saveSettings() {
+      if(saving)return;
+      document.getElementById('settings-save-error').textContent='';
       var buttons = ['save-settings', 'save-settings-bottom'];
       buttons.forEach(function (id) { setLoading(document.getElementById(id), true, ''); });
       var payload = {
+        expectedRevision:settingsRevision,
         cafe_name: $('#cafe_name').value.trim(),
         cafe_city: $('#cafe_city').value.trim(),
         points_mode: currentMode(),
@@ -14812,8 +14998,10 @@ function adminSettingsPage(input) {
           return { name: item.name.trim(), price: Number(item.price) || 0, category: (item.category || '').trim() };
         })
       };
+      saving=true;var locked=Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea,#settings-editor button')).filter(function(el){return !el.closest('#fallback')&&!buttons.includes(el.id);}).map(function(el){var state={el:el,disabled:el.disabled};el.disabled=true;return state;});savedState();
       try {
-        await api('/api/admin/settings', { method: 'PUT', body: payload });
+        var result=await api('/api/admin/settings', { method: 'PUT', body: payload });
+        settingsRevision=result.revision||settingsRevision;
         // \u0628\u0639\u062F \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647\u060C \u0645\u0642\u062F\u0627\u0631 \u06A9\u0644\u06CC\u062F \u0627\u0632 \u0635\u0641\u062D\u0647 \u067E\u0627\u06A9 \u0645\u06CC\u200C\u0634\u0648\u062F \u062A\u0627 \u062F\u0648\u0628\u0627\u0631\u0647 \u062F\u0631 HTML \u0642\u0631\u0627\u0631 \u0646\u06AF\u06CC\u0631\u062F
         ['sms_api_key', 'weather_api_key'].forEach(function (id) {
           var input = document.getElementById(id);
@@ -14822,11 +15010,17 @@ function adminSettingsPage(input) {
             input.placeholder = '\u06A9\u0644\u06CC\u062F \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647 \u0627\u0633\u062A \u2014 \u0628\u0631\u0627\u06CC \u062A\u063A\u06CC\u06CC\u0631\u060C \u0645\u0642\u062F\u0627\u0631 \u062C\u062F\u06CC\u062F \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F';
           }
         });
+        ['clear-sms-key','clear-weather-key'].forEach(function(id){var el=document.getElementById(id);if(el){el.checked=false;}});
+        if(payload.clear_sms_api_key)$('#sms_api_key').placeholder='\u06A9\u0644\u06CC\u062F\u06CC \u062F\u0631 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u0630\u062E\u06CC\u0631\u0647 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A\u061B Secret \u0648\u0631\u06A9\u0631 \u062F\u0631 \u0635\u0648\u0631\u062A \u0648\u062C\u0648\u062F \u0627\u0648\u0644\u0648\u06CC\u062A \u062F\u0627\u0631\u062F';
+        if(payload.clear_weather_api_key)$('#weather_api_key').placeholder='\u06A9\u0644\u06CC\u062F\u06CC \u062F\u0631 \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u0630\u062E\u06CC\u0631\u0647 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A\u061B Secret \u0648\u0631\u06A9\u0631 \u062F\u0631 \u0635\u0648\u0631\u062A \u0648\u062C\u0648\u062F \u0627\u0648\u0644\u0648\u06CC\u062A \u062F\u0627\u0631\u062F';
+        baseline=draft();
         document.dispatchEvent(new Event('sms-settings-saved'));
         toast('\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F.', 'success');
       } catch (error) {
+        document.getElementById('settings-save-error').textContent=error.message;
         toast(error.message, 'error');
       } finally {
+        locked.forEach(function(state){state.el.disabled=state.disabled;});saving=false;savedState();
         buttons.forEach(function (id) { setLoading(document.getElementById(id), false); });
       }
     }
@@ -14874,6 +15068,7 @@ function adminSettingsPage(input) {
         setLoading(btn, false);
       }
     });
+    baseline=draft();savedState();
   })();
   `;
   return appShell({
@@ -15915,7 +16110,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "birthday-scheduler-v14";
+var APP_BUILD = "admin-release-v15";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -16046,6 +16241,7 @@ app.use("/api/admin/fallback/send", loginBodyLimit);
 app.use("/api/staff/customers", loginBodyLimit);
 app.use("/api/admin/staff", loginBodyLimit);
 app.use("/api/admin/staff/:id", loginBodyLimit);
+app.use("/api/admin/settings", bodyLimit({ maxSize: 512 * 1024, onError: (c) => fail(c, "\u062D\u062C\u0645 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u06CC\u0634 \u0627\u0632 \u06F5\u06F1\u06F2 \u06A9\u06CC\u0644\u0648\u0628\u0627\u06CC\u062A \u0627\u0633\u062A.", 413, "BODY_TOO_LARGE") }));
 app.use("/api/*", async (c, next) => {
   if (c.req.method === "GET") {
     await next();
@@ -16089,6 +16285,11 @@ app.use("*", async (c, next) => {
     return c.html(errorPage(403, "\u0645\u062C\u0648\u0632 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u0628\u0631\u0627\u06CC \u0634\u0645\u0627 \u0641\u0639\u0627\u0644 \u0646\u06CC\u0633\u062A\u061B \u0628\u0627 \u0645\u062F\u06CC\u0631 \u062A\u0645\u0627\u0633 \u0628\u06AF\u06CC\u0631\u06CC\u062F.", c.get("settings").cafe_name), 403);
   }
   await next();
+});
+app.get("/admin/launch", requirePageRole("admin"), (c) => c.html(launchPage(c.get("settings"), c.get("user").name, APP_BUILD)));
+app.get("/api/admin/launch", requireApiRole("admin"), async (c) => {
+  const { launchChecks: launchChecks2 } = await Promise.resolve().then(() => (init_readiness(), readiness_exports));
+  return ok(c, await launchChecks2(c.env, c.req.url, DEFAULT_PASSWORD_HASHES));
 });
 app.get("/admin/system", requirePageRole("admin"), async (c) => {
   return c.html(maintenancePage(c.get("settings"), await schemaStatus(c.env.DB, true)));
@@ -16322,7 +16523,7 @@ app.get("/admin", requirePageRole("admin"), async (c) => {
   ).bind(user.uid).first();
   const defaultPassword = DEFAULT_PASSWORD_HASHES.includes(credentialRow?.password_hash ?? "");
   const hasWeatherKey = !!(c.env.OPENWEATHER_API_KEY || settings.weather_api_key);
-  const weather = hasWeatherKey ? await fetchWeather(c.env, settings) : {
+  const weather = {
     ok: false,
     city: settings.cafe_city,
     temp: 0,
@@ -16331,7 +16532,7 @@ app.get("/admin", requirePageRole("admin"), async (c) => {
     label: "",
     advice: "",
     emoji: "",
-    error: "\u06A9\u0644\u06CC\u062F API \u0647\u0648\u0627\u0634\u0646\u0627\u0633\u06CC \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"
+    error: hasWeatherKey ? "\u0628\u0631\u0627\u06CC \u062F\u0631\u06CC\u0627\u0641\u062A \u0647\u0648\u0627\u06CC \u0632\u0646\u062F\u0647\u060C \u0628\u0631\u0631\u0633\u06CC \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F." : "\u06A9\u0644\u06CC\u062F API \u0647\u0648\u0627\u0634\u0646\u0627\u0633\u06CC \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"
   };
   return c.html(
     adminDashboardPage({
@@ -16457,9 +16658,9 @@ app.get("/admin/invoices", requirePageRole("admin"), async (c) => {
   );
 });
 app.get("/admin/settings", requirePageRole("admin"), async (c) => {
-  const settings = c.get("settings");
+  const snapshot = await loadAdminSettings(c.env);
+  const { settings, menu, revision } = snapshot;
   const user = c.get("user");
-  const menu = await loadMenuItems(c.env);
   const tz = resolveTimeZone2(c.env);
   const day = zonedDayRange(tz);
   const smsRow = await c.env.DB.prepare(
@@ -16473,6 +16674,7 @@ app.get("/admin/settings", requirePageRole("admin"), async (c) => {
       settings,
       userName: user.name,
       menu,
+      revision,
       smsToday: { sent: smsRow?.sent ?? 0, failed: smsRow?.failed ?? 0 }
     })
   );
@@ -17912,8 +18114,7 @@ app.get("/api/admin/fallback/history", requireApiRole("admin"), async (c) => {
   return ok(c, await fallbackHistory(c.env, page, c.req.query("status") ?? "", c.req.query("channel") ?? "", c.req.query("handoff") ?? ""));
 });
 app.get("/api/admin/settings", requireApiRole("admin"), async (c) => {
-  const settings = c.get("settings");
-  const menu = await loadMenuItems(c.env);
+  const { settings, menu, revision } = await loadAdminSettings(c.env);
   const { sms_api_key, weather_api_key, ...safeSettings } = settings;
   return ok(c, {
     settings: {
@@ -17921,7 +18122,8 @@ app.get("/api/admin/settings", requireApiRole("admin"), async (c) => {
       has_sms_api_key: sms_api_key.trim().length > 0,
       has_weather_api_key: weather_api_key.trim().length > 0
     },
-    menu
+    menu,
+    revision
   });
 });
 app.put("/api/admin/settings", requireApiRole("admin"), async (c) => {
@@ -17932,6 +18134,16 @@ app.put("/api/admin/settings", requireApiRole("admin"), async (c) => {
     return fail(c, "\u062F\u0627\u062F\u0647\u200C\u0647\u0627\u06CC \u0627\u0631\u0633\u0627\u0644\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", 400, "BAD_JSON");
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) return fail(c, "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", 400, "BAD_JSON");
+  if (body.expectedRevision !== void 0 && (typeof body.expectedRevision !== "string" || !/^(initial|[a-f0-9-]{36})$/.test(body.expectedRevision))) return fail(c, "\u0646\u0633\u062E\u0647\u0654 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A\u061B \u0635\u0641\u062D\u0647 \u0631\u0627 \u0628\u0627\u0632\u062E\u0648\u0627\u0646\u06CC \u06A9\u0646\u06CC\u062F.", 400, "INVALID_SETTINGS_REVISION");
+  for (const key of ["redeem_enabled", "otp_login_enabled", "require_shift", "sms_enabled"]) if (body[key] !== void 0 && body[key] !== 0 && body[key] !== 1) return fail(c, "\u0633\u0648\u0626\u06CC\u0686 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u06CC\u062F \u0635\u0641\u0631 \u06CC\u0627 \u06CC\u06A9 \u0628\u0627\u0634\u062F.", 400, "INVALID_SETTINGS");
+  for (const [key, min, max] of [["redeem_points", 1, 1e7], ["redeem_value", 1e3, 1e8], ["redeem_expiry_days", 1, 365], ["referral_reward_points", 0, 1e6], ["churn_grace_days", 0, 60], ["churn_min_visits", 1, 100], ["birthday_coupon_percent", 1, 100]]) {
+    if (body[key] !== void 0 && (typeof body[key] !== "number" || !Number.isSafeInteger(body[key]) || Number(body[key]) < min || Number(body[key]) > max)) return fail(c, "\u0645\u0642\u062F\u0627\u0631 \u0639\u062F\u062F\u06CC \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u062E\u0627\u0631\u062C \u0627\u0632 \u0645\u062D\u062F\u0648\u062F\u0647 \u0627\u0633\u062A\u061B \u0647\u06CC\u0686 \u062A\u063A\u06CC\u06CC\u0631\u06CC \u0630\u062E\u06CC\u0631\u0647 \u0646\u0634\u062F.", 400, "INVALID_SETTINGS");
+  }
+  for (const [key, max] of [["cafe_name", 60], ["cafe_city", 60], ["sms_sender", 30], ["sms_api_key", 300], ["weather_api_key", 200]]) if (body[key] !== void 0 && (typeof body[key] !== "string" || String(body[key]).length > max || /[\u0000-\u001f<>]/.test(String(body[key])) || ["cafe_name", "cafe_city"].includes(key) && !String(body[key]).trim())) return fail(c, "\u0646\u0627\u0645 \u06A9\u0627\u0641\u0647\u060C \u0634\u0647\u0631 \u06CC\u0627 \u0645\u0642\u062F\u0627\u0631 \u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u06CC\u0633 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", 400, "INVALID_SETTINGS");
+  if (body.sms_provider !== void 0 && !["console", "smsir", "kavenegar"].includes(String(body.sms_provider))) return fail(c, "\u0627\u0631\u0627\u0626\u0647\u200C\u062F\u0647\u0646\u062F\u0647\u0654 \u067E\u06CC\u0627\u0645\u06A9 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", 400, "INVALID_SETTINGS");
+  for (const key of ["clear_sms_api_key", "clear_weather_api_key"]) if (body[key] !== void 0 && typeof body[key] !== "boolean") return fail(c, "\u062A\u0623\u06CC\u06CC\u062F \u062D\u0630\u0641 \u06A9\u0644\u06CC\u062F \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", 400, "INVALID_SETTINGS");
+  if (body.tiers !== void 0 && (!body.tiers || typeof body.tiers !== "object" || Array.isArray(body.tiers) || Object.keys(body.tiers).sort().join(",") !== "gold,silver,vip" || Object.values(body.tiers).some((value) => typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 1e8))) return fail(c, "\u0647\u0631 \u0633\u0647 \u0622\u0633\u062A\u0627\u0646\u0647\u0654 \u0633\u0637\u062D \u0631\u0627 \u0628\u0627 \u0639\u062F\u062F \u0635\u062D\u06CC\u062D \u0645\u0639\u062A\u0628\u0631 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F.", 400, "INVALID_TIERS");
+  if (body.sms_templates !== void 0 && (!body.sms_templates || typeof body.sms_templates !== "object" || Array.isArray(body.sms_templates) || Object.entries(body.sms_templates).some(([key, value]) => !["welcome", "invoice", "birthday", "churn", "weather", "otp", "redeem"].includes(key) || typeof value !== "string" || !value.trim() || value.length > 1e3 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)))) return fail(c, "\u0642\u0627\u0644\u0628 \u067E\u06CC\u0627\u0645 \u0628\u0627\u06CC\u062F \u0645\u062A\u0646 \u063A\u06CC\u0631\u062E\u0627\u0644\u06CC \u062D\u062F\u0627\u06A9\u062B\u0631 \u06F1\u06F0\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627 \u0646\u0648\u0639 \u0645\u0639\u062A\u0628\u0631 \u0628\u0627\u0634\u062F.", 400, "INVALID_TEMPLATES");
   if (body.tier_labels !== void 0) {
     const labels = body.tier_labels;
     if (!labels || typeof labels !== "object" || Array.isArray(labels) || Object.keys(labels).sort().join(",") !== "bronze,gold,silver,vip" || Object.values(labels).some((v) => typeof v !== "string" || !v.trim() || v.trim().length > 30 || /[<>\u0000-\u001f]/.test(v)))
@@ -18039,7 +18251,7 @@ app.put("/api/admin/settings", requireApiRole("admin"), async (c) => {
     if (body.sms_templates && typeof body.sms_templates === "object") {
       const templates = body.sms_templates;
       const keys2 = ["welcome", "invoice", "birthday", "churn", "weather", "otp", "redeem"];
-      const current = c.get("settings").sms_templates;
+      const current = (await loadSettings(c.env, true)).sms_templates;
       const next = { ...current };
       for (const key of keys2) {
         if (templates[key] !== void 0) {
@@ -18059,13 +18271,14 @@ app.put("/api/admin/settings", requireApiRole("admin"), async (c) => {
       }
       stage("menu_items", menu);
     }
-    await saveSettings(c.env, updates);
+    const revision = await saveSettings(c.env, updates, body.expectedRevision);
     await audit(c, "settings_update", {
       targetType: "settings",
       details: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0634\u06AF\u0627\u0647 \u0628\u0647\u200C\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0634\u062F." + (body.points_mode !== void 0 || body.invoice_points !== void 0 || body.visit_points !== void 0 || body.currency_unit !== void 0 || body.points_per_currency !== void 0 ? ` \u0633\u06CC\u0627\u0633\u062A \u0627\u0645\u062A\u06CC\u0627\u0632: ${body.points_mode ?? c.get("settings").points_mode}\u061B \u062B\u0627\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631: ${body.invoice_points ?? c.get("settings").invoice_points}\u061B \u0631\u0648\u0632\u0627\u0646\u0647: ${body.visit_points ?? c.get("settings").visit_points}\u061B \u0647\u0631 ${body.currency_unit ?? c.get("settings").currency_unit} \u062A\u0648\u0645\u0627\u0646: ${body.points_per_currency ?? c.get("settings").points_per_currency} \u0627\u0645\u062A\u06CC\u0627\u0632.` : "")
     });
-    return ok(c, { saved: true });
+    return ok(c, { saved: true, revision });
   } catch (error) {
+    if (error instanceof Error && error.message === "SETTINGS_CONFLICT") return fail(c, "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u062F\u0631 \u062A\u0628 \u06CC\u0627 \u062F\u0633\u062A\u06AF\u0627\u0647 \u062F\u06CC\u06AF\u0631\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A. \u067E\u06CC\u0634\u200C\u0646\u0648\u06CC\u0633 \u0634\u0645\u0627 \u062D\u0641\u0638 \u0634\u062F\u061B \u0642\u0628\u0644 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647\u060C \u0646\u0633\u062E\u0647\u0654 \u062A\u0627\u0632\u0647 \u0631\u0627 \u062F\u0631 \u062A\u0628 \u062F\u06CC\u06AF\u0631\u06CC \u0628\u0627\u0632 \u0648 \u0645\u0642\u0627\u06CC\u0633\u0647 \u06A9\u0646\u06CC\u062F.", 409, "SETTINGS_CONFLICT");
     console.error("settings update failed:", error);
     return fail(c, "\u062E\u0637\u0627 \u062F\u0631 \u0630\u062E\u06CC\u0631\u0647 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A.", 500, "DB_ERROR");
   }
@@ -18075,6 +18288,10 @@ app.post("/api/admin/jobs/:job", requireApiRole("admin"), async (c) => {
   if (!isJobName(job)) {
     return fail(c, "\u062C\u0627\u0628 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.", 404, "UNKNOWN_JOB");
   }
+  const { dbRateLimit: dbRateLimit2 } = await Promise.resolve().then(() => (init_otp(), otp_exports));
+  const rate = await dbRateLimit2(c.env.DB, "admin:job:" + c.get("user").uid + ":" + job, 3, 60);
+  if (!rate) return fail(c, "\u06A9\u0646\u062A\u0631\u0644 \u0627\u0645\u0646 \u0627\u062C\u0631\u0627\u06CC \u06A9\u0627\u0631 \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0646\u06CC\u0633\u062A.", 503, "RATE_LIMIT_UNAVAILABLE");
+  if (!rate.allowed) return fail(c, "\u062D\u062F\u0627\u06A9\u062B\u0631 \u0633\u0647 \u0627\u062C\u0631\u0627\u06CC \u062F\u0633\u062A\u06CC \u0627\u0632 \u0647\u0631 \u06A9\u0627\u0631 \u062F\u0631 \u062F\u0642\u06CC\u0642\u0647\u061B \u0648\u0636\u0639\u06CC\u062A \u0642\u0628\u0644\u06CC \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.", 429, "RATE_LIMITED");
   const settings = await loadSettings(c.env, true);
   const result = await runJobByName(c.env, settings, job, true);
   return ok(c, result);

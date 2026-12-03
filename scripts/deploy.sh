@@ -45,11 +45,11 @@ run()   {
 }
 
 # --- ۰) پیش‌نیازها ------------------------------------------------------------
-command -v node >/dev/null 2>&1 || die "Node.js نصب نیست. از https://nodejs.org نسخهٔ ۱۸ یا بالاتر را نصب کنید."
+command -v node >/dev/null 2>&1 || die "Node.js نصب نیست. از https://nodejs.org نسخهٔ ۲۲ یا بالاتر را نصب کنید."
 command -v npm  >/dev/null 2>&1 || die "npm نصب نیست (همراه Node.js نصب می‌شود)."
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[[ "$NODE_MAJOR" -ge 18 ]] || die "نسخهٔ Node.js شما $NODE_MAJOR است؛ حداقل ۱۸ لازم است."
+[[ "$NODE_MAJOR" -ge 22 ]] || die "نسخهٔ Node.js شما $NODE_MAJOR است؛ حداقل ۲۲ لازم است."
 
 # --- ۱) بررسی ساختار پروژه ---------------------------------------------------
 info "بررسی فایل‌های پروژه در: $PROJECT_ROOT"
