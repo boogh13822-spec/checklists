@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const dir = await mkdtemp(join(tmpdir(), 'fallback-tests-'));
 try {
   const file = join(dir, 'module.mjs');
-  await build({ stdin: { contents: `export * from './src/lib/broadcast-template'; export * from './src/lib/broadcasts'; export * from './src/lib/fallback'; export * from './src/lib/fallback-adapters'; export * from './src/lib/permissions'; export { sign } from 'hono/jwt'; export { startAdminCampaign,resumeAdminCampaign } from './src/lib/campaigns'; export { todayISO } from './src/lib/utils'; export { hashOtp } from './src/lib/otp'; export { registerCustomer, listCustomers, tierLabel, listSmsLogs, recordInvoice, recoverInvoiceReceipt, voidInvoice } from './src/lib/db'; export { isValidBirthDate } from './src/lib/utils'; export { sendSms } from './src/lib/sms'; export { DEFAULT_SETTINGS, loadSettings, invalidateSettingsCache } from './src/lib/settings'; export { default as worker } from './src/index'; export { createToken,resetRateLimit } from './src/lib/auth';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', outfile: file });
+  await build({ stdin: { contents: `export * from './src/lib/broadcast-template'; export * from './src/lib/broadcasts'; export * from './src/lib/fallback'; export * from './src/lib/fallback-adapters'; export * from './src/lib/permissions'; export { sign } from 'hono/jwt'; export { startAdminCampaign,resumeAdminCampaign,ensureTodayBirthdayCampaign } from './src/lib/campaigns'; export { todayISO,nowInZone } from './src/lib/utils'; export { hashOtp } from './src/lib/otp'; export { registerCustomer, listCustomers, tierLabel, listSmsLogs, recordInvoice, recoverInvoiceReceipt, voidInvoice } from './src/lib/db'; export { isValidBirthDate } from './src/lib/utils'; export { getJobRuns } from './src/lib/jobs'; export { sendSms } from './src/lib/sms'; export { DEFAULT_SETTINGS, loadSettings, invalidateSettingsCache } from './src/lib/settings'; export { default as worker } from './src/index'; export { createToken,resetRateLimit } from './src/lib/auth';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', outfile: file });
   const m = await import(pathToFileURL(file));
   let passed = 0;
   async function test(name, fn) { await fn(); passed++; console.log('✅ ' + name); }
@@ -457,6 +457,20 @@ try {
     });
     await test('v12 templates without weather tokens never require a weather key or provider call',async()=>{
       reset();await configured({deliveryMode:'admin'});bulkCustomers(1);globalThis.fetch=async()=>{throw Error('unexpected weather request');};const message='{name} {city}';const preview=await m.previewBroadcast(env,{message});assert(preview.message);const r=await m.createBroadcast(env,1,bulkInput({message}));await m.resumeBroadcast(env,r.id);assert.equal(rows().length,2);
+    });
+    await test('v14 minute Cron starts a missing birthday campaign after 08 Tehran, resumes it and never replays a completed day',async()=>{
+      const RealDate=globalThis.Date;let clock=Date.parse('2026-10-21T04:29:00Z');globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}};
+      try{
+        reset();await configured({deliveryMode:'admin'});bulkCustomers(4);db.prepare("UPDATE users SET birth_date=? WHERE role='customer'").run(m.todayISO());assert.equal(await m.ensureTodayBirthdayCampaign(env),false);assert.equal(rows().length,0);
+        clock=RealDate.parse('2026-10-21T04:32:00Z');const tasks=[];env.DB.queries=0;await m.worker.scheduled({cron:'* * * * *',scheduledTime:clock},env,{waitUntil:p=>tasks.push(p)});await Promise.all(tasks);assert.equal(db.prepare("SELECT day FROM campaign_progress WHERE job='birthday'").get().day,m.todayISO());assert.equal(rows().length,6);assert(env.DB.queries<=50,'birthday catchup queries '+env.DB.queries);await m.resumeAdminCampaign(env,'birthday');const before=rows().length;assert.equal(await m.ensureTodayBirthdayCampaign(env),false);await m.startAdminCampaign(env,m.DEFAULT_SETTINGS,'birthday');assert.equal(rows().length,before);assert.equal(calls.length,0);
+        clock=RealDate.parse('2026-10-21T21:00:00Z');assert.equal(await m.ensureTodayBirthdayCampaign(env),false);assert.equal(rows().length,before);
+      }finally{globalThis.Date=RealDate;}
+    });
+    await test('v14 catchup never switches SMS mode to admin or calls a paid SMS provider',async()=>{
+      reset();await configured({deliveryMode:'sms'});assert.equal(await m.ensureTodayBirthdayCampaign(env),false);assert.equal(db.prepare('SELECT COUNT(*) n FROM campaign_progress').get().n,0);assert.equal(calls.length,0);
+    });
+    await test('v14 empty birthday result is explicit, paused preparation is unsuccessful and dashboard reads actual admin progress',async()=>{
+      reset();await configured({deliveryMode:'admin'});const empty=await m.startAdminCampaign(env,m.DEFAULT_SETTINGS,'birthday');assert(empty.message.includes('پیام تولد جدیدی آماده نشد'));assert.equal(empty.ok,true);const runs=await m.getJobRuns(env);assert.equal(runs.birthday.date,m.todayISO());assert(runs.birthday.at.endsWith('Z'));db.exec("UPDATE campaign_progress SET status='paused',until_ms=9999999999999");const paused=await m.startAdminCampaign(env,m.DEFAULT_SETTINGS,'birthday');assert.equal(paused.ok,false);assert.equal(paused.failed,1);assert(paused.message.includes('متوقف'));
     });
     console.log(`\n${passed}/${passed} customer workflow checks passed (actual Worker/SQLite/WebCrypto, mocked providers).`);
   }finally{globalThis.fetch=originalFetch;console.warn=originalWarn;db?.close();}

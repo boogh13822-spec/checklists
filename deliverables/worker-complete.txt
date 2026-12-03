@@ -3362,9 +3362,21 @@ var init_broadcast_template = __esm({
 // src/lib/campaigns.ts
 var campaigns_exports = {};
 __export(campaigns_exports, {
+  ensureTodayBirthdayCampaign: () => ensureTodayBirthdayCampaign,
   resumeAdminCampaign: () => resumeAdminCampaign,
   startAdminCampaign: () => startAdminCampaign
 });
+async function ensureTodayBirthdayCampaign(env) {
+  const local = nowInZone("Asia/Tehran");
+  if (local.hour < 8) return false;
+  const config = await loadFallbackConfig(env);
+  if (config.deliveryMode !== "admin") return false;
+  const existing = await env.DB.prepare("SELECT day FROM campaign_progress WHERE job='birthday'").first();
+  if (existing?.day === local.iso) return false;
+  const { loadSettings: loadSettings2 } = await Promise.resolve().then(() => (init_settings(), settings_exports));
+  await startAdminCampaign(env, await loadSettings2(env, true), "birthday");
+  return true;
+}
 async function startAdminCampaign(env, settings, job) {
   const day = todayISO();
   const existing = await env.DB.prepare("SELECT * FROM campaign_progress WHERE job=?").bind(job).first();
@@ -3382,12 +3394,12 @@ async function startAdminCampaign(env, settings, job) {
   const current = await env.DB.prepare("SELECT * FROM campaign_progress WHERE job=?").bind(job).first();
   return {
     job,
-    ok: current?.status !== "paused",
+    ok: !!current && ["running", "done"].includes(current.status),
     sent: 0,
     queued: current?.queued ?? 0,
-    failed: 0,
+    failed: current?.status === "paused" ? 1 : 0,
     skipped: 0,
-    message: current?.status === "done" ? "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646 \u06A9\u0627\u0645\u0644 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0628\u0631\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0627\u062F\u0645\u06CC\u0646 \u062F\u0631 \u0635\u0641\u200C\u0627\u0646\u062F." : "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0627\u062F\u0627\u0645\u0647 \u0628\u0647\u200C\u0637\u0648\u0631 \u062E\u0648\u062F\u06A9\u0627\u0631 \u062F\u0631 Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F.",
+    message: current?.status === "paused" ? "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0645\u062A\u0648\u0642\u0641 \u0627\u0633\u062A\u061B \u0648\u0636\u0639\u06CC\u062A \u0627\u062A\u0635\u0627\u0644 \u0645\u0642\u0635\u062F\u060C \u0638\u0631\u0641\u06CC\u062A \u0635\u0641 \u0648 \u062E\u0637\u0627\u06CC \u06A9\u0645\u067E\u06CC\u0646 \u0631\u0627 \u062F\u0631 \u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : current?.status === "done" ? current.queued ? "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646 \u06A9\u0627\u0645\u0644 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0628\u0631\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0627\u062F\u0645\u06CC\u0646 \u062F\u0631 \u0635\u0641\u200C\u0627\u0646\u062F." : job === "birthday" ? "\u0628\u0631\u0631\u0633\u06CC \u0627\u0645\u0631\u0648\u0632 \u06A9\u0627\u0645\u0644 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645 \u062A\u0648\u0644\u062F \u062C\u062F\u06CC\u062F\u06CC \u0622\u0645\u0627\u062F\u0647 \u0646\u0634\u062F. \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0634\u0645\u0633\u06CC \u0627\u0645\u0631\u0648\u0632\u060C \u0641\u0639\u0627\u0644\u200C\u0628\u0648\u062F\u0646 \u0645\u0634\u062A\u0631\u06CC\u060C \u0631\u0636\u0627\u06CC\u062A \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0648 \u06A9\u062F \u062A\u0648\u0644\u062F \u0642\u0628\u0644\u06CC \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u0628\u0631\u0631\u0633\u06CC \u06A9\u0627\u0645\u0644 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645 \u062C\u062F\u06CC\u062F\u06CC \u0622\u0645\u0627\u062F\u0647 \u0646\u0634\u062F." : "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0627\u062F\u0627\u0645\u0647 \u0628\u0647\u200C\u0637\u0648\u0631 \u062E\u0648\u062F\u06A9\u0627\u0631 \u062F\u0631 Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0627\u0646\u062C\u0627\u0645 \u0645\u06CC\u200C\u0634\u0648\u062F.",
     details: { ...current, owner: void 0 }
   };
 }
@@ -4912,7 +4924,7 @@ var fallbackPanel = `
     <div class="flex flex-wrap gap-3 items-center justify-between"><h3 class="font-bold text-sm">\u06A9\u0627\u0631\u0647\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC</h3>
       <button id="fallback-refresh" type="button" class="btn btn-ghost btn-sm">\u062A\u0627\u0632\u0647\u200C\u0633\u0627\u0632\u06CC</button></div>
     <label class="label" for="fallback-handoff">\u0646\u0645\u0627\u06CC\u0634 \u06A9\u0627\u0631\u0647\u0627</label><select id="fallback-handoff" class="field"><option value="">\u0647\u0645\u0647\u0654 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0648 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627</option><option value="todo">\u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC</option><option value="done">\u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u062B\u0628\u062A\u200C\u0634\u062F\u0647 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631</option></select>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631</summary><p class="hint">\u062F\u0631 \u062D\u0627\u0644\u062A \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC \u0627\u062F\u0645\u06CC\u0646\u060C \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0628\u0631\u0627\u06CC \u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0627\u0633\u062A\u061B \u062A\u0648\u0644\u062F \u0648 \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u0634\u0631\u0627\u06CC\u0637 \u0645\u062E\u0635\u0648\u0635 \u062E\u0648\u062F\u0634\u0627\u0646 \u0631\u0627 \u062F\u0627\u0631\u0646\u062F. \u0627\u062F\u0627\u0645\u0647 \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0627\u0633\u062A \u0648 \u0633\u0642\u0641 \u06A9\u0644\u06CC \u0633\u0647 \u06CC\u0627 \u0634\u0634 \u0646\u0641\u0631 \u0646\u062F\u0627\u0631\u062F. \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u067E\u0648\u0634\u0634\u060C \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u062D\u0627\u0644\u062A \u0642\u062F\u06CC\u0645\u06CC SMS \u0645\u0633\u06CC\u0631 \u0645\u062D\u062F\u0648\u062F \u0642\u0628\u0644\u06CC \u0627\u0633\u062A.</p><div id="campaign-progress" class="hint" role="status"></div><div class="flex gap-2 mt-2"><select id="campaign-job" class="field"><option value="weather">\u0622\u0628\u200C\u0648\u0647\u0648\u0627</option><option value="birthday">\u062A\u0648\u0644\u062F</option><option value="churn">\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC</option></select><button id="campaign-continue" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u0627\u062F\u0627\u0645\u0647\u0654 \u06CC\u06A9 \u0645\u0631\u062D\u0644\u0647</button></div></details>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631</summary><p class="hint">\u062F\u0631 \u062D\u0627\u0644\u062A \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC \u0627\u062F\u0645\u06CC\u0646\u060C \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0628\u0631\u0627\u06CC \u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0627\u0633\u062A\u061B \u062A\u0648\u0644\u062F \u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0628\u0627 \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0634\u0645\u0633\u06CC \u0627\u0645\u0631\u0648\u0632 \u0627\u0633\u062A\u061B \u062A\u0648\u0644\u062F \u062E\u0627\u0644\u06CC \u0648\u0627\u0631\u062F \u06A9\u0645\u067E\u06CC\u0646 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. \u0633\u0627\u0639\u062A \u0634\u0631\u0648\u0639 \u062E\u0648\u062F\u06A9\u0627\u0631 \u06F8 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646 \u0627\u0633\u062A\u061B Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0628\u0627\u06CC\u062F \u062F\u0631 Cloudflare \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F\u060C \u06A9\u067E\u06CC \u06A9\u062F \u0622\u0646 \u0631\u0627 \u0646\u0645\u06CC\u200C\u0633\u0627\u0632\u062F. \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u0634\u0631\u0627\u06CC\u0637 \u0645\u062E\u0635\u0648\u0635 \u062E\u0648\u062F \u0631\u0627 \u062F\u0627\u0631\u062F. \u0627\u062F\u0627\u0645\u0647 \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0627\u0633\u062A \u0648 \u0633\u0642\u0641 \u06A9\u0644\u06CC \u0633\u0647 \u06CC\u0627 \u0634\u0634 \u0646\u0641\u0631 \u0646\u062F\u0627\u0631\u062F. \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u067E\u0648\u0634\u0634\u060C \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u062D\u0627\u0644\u062A \u0642\u062F\u06CC\u0645\u06CC SMS \u0645\u0633\u06CC\u0631 \u0645\u062D\u062F\u0648\u062F \u0642\u0628\u0644\u06CC \u0627\u0633\u062A.</p><div id="campaign-progress" class="hint" role="status"></div><div class="flex gap-2 mt-2"><select id="campaign-job" class="field"><option value="weather">\u0622\u0628\u200C\u0648\u0647\u0648\u0627</option><option value="birthday">\u062A\u0648\u0644\u062F</option><option value="churn">\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC</option></select><button id="campaign-continue" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u0627\u062F\u0627\u0645\u0647\u0654 \u06CC\u06A9 \u0645\u0631\u062D\u0644\u0647</button></div></details>
     <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0631\u0633\u06CC\u062F\u0647\u0627\u06CC \u062E\u0631\u06CC\u062F \u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC</summary><p class="hint">\u0627\u06CC\u0646 \u0648\u0636\u0639\u06CC\u062A\u060C \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A. \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0641\u0642\u0637 \u0631\u0633\u06CC\u062F\u0647\u0627\u06CC \u062C\u062F\u06CC\u062F\u0650 \u062D\u0627\u0644\u062A \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F\u060C \u0646\u0647 \u067E\u06CC\u0627\u0645\u06A9 \u06CC\u0627 OTP.</p><div id="receipt-progress" class="hint" role="status"></div><button id="receipt-recover" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u062F\u0648\u0628\u0627\u0631\u0647\u0654 \u06CC\u06A9 \u0631\u0633\u06CC\u062F</button></details>
     <div id="fallback-stats" class="text-xs text-cream/60" aria-live="polite"></div>
     <p class="hint">\u0627\u0631\u0633\u0627\u0644 \u0645\u0648\u0641\u0642 \u06CC\u0639\u0646\u06CC \u062A\u0623\u06CC\u06CC\u062F API \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646\u061B \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645 \u062A\u0648\u0633\u0637 \u0627\u062F\u0645\u06CC\u0646 \u06CC\u0627 \u0631\u0633\u06CC\u062F\u0646 \u067E\u06CC\u0627\u0645\u06A9 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0631\u0627 \u062A\u0623\u06CC\u06CC\u062F \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F.</p>
@@ -5080,7 +5092,7 @@ var fallbackScripts = String.raw`
   broadcasts();
   async function receipts(){try{var data=await api('/api/admin/receipts');var labels={pending:'نیازمند آماده‌سازی',processing:'در حال بررسی',held:'منتظر تکمیل اصلاح',queued:'آمادهٔ صف ادمین',cancelled:'لغوشده',expired:'منقضی'};el('receipt-progress').textContent=data.counts.map(function(r){return(labels[r.status]||r.status)+': '+fa(r.n);}).join(' | ')+(data.items.length?' — '+data.items.map(function(r){return 'فاکتور #'+fa(r.invoice_id)+' '+(labels[r.status]||r.status)+(r.error?' ('+r.error+')':'');}).join('، '):'');}catch{el('receipt-progress').textContent='وضعیت رسیدها دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
   el('receipt-recover').addEventListener('click',async function(){setLoading(this,true);try{var r=await api('/api/admin/receipts/recover',{method:'POST',body:{}});toast(r.checked?'یک رسید بررسی شد؛ وضعیت را بخوانید.':'رسید آمادهٔ بررسی وجود ندارد.','success');await receipts();await history();}catch(e){report(e);}finally{setLoading(this,false);}});
-  async function campaigns(){try{var data=await api('/api/admin/campaigns');el('campaign-progress').textContent=data.items.length?data.items.map(function(row){return({birthday:'تولد',churn:'یادآوری دیدار',weather:'آب‌وهوا'}[row.job]||row.job)+' · '+({running:'در حال آماده‌سازی',paused:'متوقف؛ نیازمند بررسی',done:'آماده‌سازی کامل',expired:'مهلت روز تمام شد'}[row.status]||row.status)+' · '+fa(row.queued)+' پیام آماده · '+fa(row.issues)+' مشتری نیازمند اصلاح'+(row.error?' — '+row.error:'');}).join(' | ')+(data.issues&&data.issues.length?' — خطاهای اخیر: '+data.issues.map(function(e){return 'مشتری #'+fa(e.user_id)+' ('+e.code+')';}).join('، '):''):'هنوز کمپینی در حالت ادمین شروع نشده است.';}catch{el('campaign-progress').textContent='وضعیت کمپین دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
+  async function campaigns(){try{var data=await api('/api/admin/campaigns');el('campaign-progress').textContent=data.items.length?data.items.map(function(row){return({birthday:'تولد',churn:'یادآوری دیدار',weather:'آب‌وهوا'}[row.job]||row.job)+' · '+({running:'در حال آماده‌سازی',paused:'متوقف؛ نیازمند بررسی',done:'آماده‌سازی کامل',expired:'مهلت روز تمام شد'}[row.status]||row.status)+' · '+faDate(row.day+'T00:00:00Z').split('،')[0]+' · '+fa(row.scanned)+' مشتری بررسی‌شده · '+fa(row.queued)+' پیام آماده · '+fa(row.issues)+' مشتری نیازمند اصلاح'+(row.error?' — '+row.error:'');}).join(' | ')+(data.issues&&data.issues.length?' — خطاهای اخیر: '+data.issues.map(function(e){return 'مشتری #'+fa(e.user_id)+' ('+e.code+')';}).join('، '):''):'هنوز کمپینی در حالت ادمین شروع نشده است.';}catch{el('campaign-progress').textContent='وضعیت کمپین دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
   function schedule(delay){clearTimeout(timer);timer=setTimeout(function(){if(!document.hidden)history().catch(report);else schedule(20000);},delay);}
   async function history(){
     if(historyBusy){historyAgain=true;return;}historyBusy=true;
@@ -9134,6 +9146,10 @@ async function getJobRuns(env) {
     } catch {
       out[job] = null;
     }
+  }
+  const campaigns = await env.DB.prepare("SELECT job,day,updated_at FROM campaign_progress").all();
+  for (const row of campaigns.results ?? []) {
+    if (row.job in out && (!out[row.job] || row.day >= out[row.job].date)) out[row.job] = { date: row.day, at: row.updated_at.includes("T") ? row.updated_at : row.updated_at.replace(" ", "T") + "Z" };
   }
   return out;
 }
@@ -15899,7 +15915,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "mobile-pwa-v13";
+var APP_BUILD = "birthday-scheduler-v14";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -18394,6 +18410,10 @@ async function scheduled(controller, env, ctx) {
     return;
   }
   if (controller.cron === "* * * * *") {
+    if (new Date(controller.scheduledTime).getUTCMinutes() % 8 === 0) {
+      const { ensureTodayBirthdayCampaign: ensureTodayBirthdayCampaign2 } = await Promise.resolve().then(() => (init_campaigns(), campaigns_exports));
+      if (await ensureTodayBirthdayCampaign2(env)) return;
+    }
     if (new Date(controller.scheduledTime).getUTCMinutes() % 4 === 3) {
       const { recoverInvoiceReceipt: recoverInvoiceReceipt2 } = await Promise.resolve().then(() => (init_db(), db_exports));
       if (await recoverInvoiceReceipt2(env)) return;

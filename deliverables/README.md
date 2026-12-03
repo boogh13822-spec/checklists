@@ -1,14 +1,16 @@
-# فایل کامل برای کپی و انتشار — v13
+> **اصلاح تولدهای خودکار v14:** [راهنما، شرط‌های مخاطب و Cron](../BIRTHDAY-FIX-FA.md). Trigger دقیقه‌ای باید واقعاً در Cloudflare فعال باشد؛ نصب فایل آن را ایجاد نمی‌کند.
+
+# فایل کامل برای کپی و انتشار — v14
 
 **[worker-complete.txt](worker-complete.txt)** کل ماژول اجرایی Cloudflare Worker است؛ خلاصه یا چند بخش جداگانه نیست. پسوند `.txt` فقط برای بازکردن/کپی آسان است. manifest، Service Worker و آیکون‌های PNG داخل همین فایل هستند و پوشهٔ assets لازم نیست.
 
-Build در `/api/health`: **`mobile-pwa-v13`**
+Build در `/api/health`: **`birthday-scheduler-v14`**
 
 ## دریافت و انتشار
 
 ۱. فایل بالا را در GitHub باز و **Raw / Download raw file** را انتخاب کنید؛ پیش‌نمایش کوتاه‌شدهٔ GitHub را کپی نکنید.
 ۲. متن کامل را با `Ctrl+A` و `Ctrl+C` بردارید و در فایل ورودی **همان Worker فعلی** جایگزین و Deploy کنید.
-۳. `DB` binding، Secretها و Cronهای فعلی را حفظ کنید؛ ابتدا بکاپ خصوصی/Time Travel داشته باشید. از v10/v11/v12 هیچ migration یا Secret جدیدی لازم نیست. فایل به‌تنهایی Binding، Secret یا Cron ایجاد نمی‌کند.
+۳. `DB` binding، Secretها و Cronهای فعلی را حفظ کنید؛ ابتدا بکاپ خصوصی/Time Travel داشته باشید. از v10 تا v13 هیچ migration یا Secret جدیدی لازم نیست. فایل به‌تنهایی Binding، Secret یا Cron ایجاد نمی‌کند.
 ۴. build، ورود و نصب برنامه روی HTTPS اصلی را بررسی کنید. [راهنمای کامل موبایل/وب‌اپ و ۴۳۴ بررسی](../PWA-MOBILE-FA.md).
 
 اگر ساختار دیتابیس قدیمی‌تر است، ارتقای مرحله‌ای `/admin/system` پس از دانلود/ذخیره و تأیید بکاپ خصوصی لازم است. این مسیر داده‌ها و هویت مشتری/پرسنل را حفظ می‌کند. `schema.sql` نمونه را روی تولید اجرا نکنید؛ [بازیابی و محدودیت‌ها](../RECOVERY-FA.md).
@@ -24,9 +26,9 @@ Build در `/api/health`: **`mobile-pwa-v13`**
 
 ## مشخصات فایل
 
-- اندازه: **1128213 بایت**
-- خطوط: **18446**
-- SHA-256: `eca0caa03db64201d1d716b18935e0c2bc1da264a9b1dc7aacfb530266ea5f71`
+- اندازه: **1132000 بایت**
+- خطوط: **18466**
+- SHA-256: `91174e7196c72585759fd71270e83a68636fb7b2a12505c9c03fc12621fee8b7`
 - TypeScript، schema manifest، build و `node --check` موفق؛ فایل متنی با `single-file/worker.js` بایت‌به‌بایت یکسان است.
 - تولید مجدد با `npm ci && npm run build:single`؛ سپس `cp single-file/worker.js deliverables/worker-complete.txt`.
 

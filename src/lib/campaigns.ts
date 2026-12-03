@@ -3,10 +3,25 @@ import type {AppSettings, Bindings, UserRow} from '../types';
 import {createCoupon, tierLabel} from './db';
 import {loadFallbackConfig} from './fallback';
 import {fetchWeather, renderSms, sendSms} from './sms';
-import {daysSince,formatJalali,todayISO,todayJalali,toJalali,toGregorian,toPersianDigits,utcStamp,normalizePhone,isValidBirthDate} from './utils';
+import {daysSince,formatJalali,todayISO,todayJalali,toJalali,toGregorian,toPersianDigits,utcStamp,normalizePhone,isValidBirthDate,nowInZone} from './utils';
 import type {JobResult} from './jobs';
 type Campaign='birthday'|'churn'|'weather';
 type Progress={job:Campaign;day:string;cursor:number;queued:number;scanned:number;status:string;context:string|null;owner:string|null};
+/** Catch a missed daily trigger using the existing minute Cron, admin handoff only.
+ * A distinct eight-minute slot prevents queue/campaign work sharing a D1 budget.
+ * Never restart today's completed campaign or send yesterday's birthday messages.
+ */
+export async function ensureTodayBirthdayCampaign(env:Bindings):Promise<boolean>{
+  const local=nowInZone('Asia/Tehran');
+  if(local.hour<8)return false;
+  const config=await loadFallbackConfig(env);
+  if(config.deliveryMode!=='admin')return false;
+  const existing=await env.DB.prepare("SELECT day FROM campaign_progress WHERE job='birthday'").first<{day:string}>();
+  if(existing?.day===local.iso)return false;
+  const {loadSettings}=await import('./settings');
+  await startAdminCampaign(env,await loadSettings(env,true),'birthday');
+  return true;
+}
 export async function startAdminCampaign(env:Bindings,settings:AppSettings,job:Campaign):Promise<JobResult>{
   const day=todayISO();
   const existing=await env.DB.prepare('SELECT * FROM campaign_progress WHERE job=?').bind(job).first<Progress>();
@@ -22,8 +37,8 @@ export async function startAdminCampaign(env:Bindings,settings:AppSettings,job:C
   }
   await resumeAdminCampaign(env,job,settings);
   const current=await env.DB.prepare('SELECT * FROM campaign_progress WHERE job=?').bind(job).first<Progress>();
-  return {job,ok:current?.status!=='paused',sent:0,queued:current?.queued??0,failed:0,skipped:0,
-    message:current?.status==='done'?'آماده‌سازی کمپین کامل شد؛ پیام‌ها برای ارسال دستی ادمین در صف‌اند.':'آماده‌سازی مرحله‌ای فعال است؛ ادامه به‌طور خودکار در Cron دقیقه‌ای انجام می‌شود.',details:{...current,owner:undefined}};
+  return {job,ok:!!current&&['running','done'].includes(current.status),sent:0,queued:current?.queued??0,failed:current?.status==='paused'?1:0,skipped:0,
+    message:current?.status==='paused'?'آماده‌سازی متوقف است؛ وضعیت اتصال مقصد، ظرفیت صف و خطای کمپین را در میز پیام‌ها بررسی کنید.':current?.status==='done'?(current.queued?'آماده‌سازی کمپین کامل شد؛ پیام‌ها برای ارسال دستی ادمین در صف‌اند.':job==='birthday'?'بررسی امروز کامل شد؛ پیام تولد جدیدی آماده نشد. تاریخ تولد شمسی امروز، فعال‌بودن مشتری، رضایت دریافت پیام و کد تولد قبلی را بررسی کنید.':'بررسی کامل شد؛ پیام جدیدی آماده نشد.'):'آماده‌سازی مرحله‌ای فعال است؛ ادامه به‌طور خودکار در Cron دقیقه‌ای انجام می‌شود.',details:{...current,owner:undefined}};
 }
 /** Returns false only if no resumable work exists. At most three recipient writes per invocation. */
 export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:AppSettings):Promise<boolean>{

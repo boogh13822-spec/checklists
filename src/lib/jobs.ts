@@ -102,6 +102,9 @@ export async function getJobRuns(
       out[job] = null;
     }
   }
+  // Admin campaigns persist progress, not the legacy SMS job_last_run setting.
+  const campaigns=await env.DB.prepare('SELECT job,day,updated_at FROM campaign_progress').all<{job:string;day:string;updated_at:string}>();
+  for(const row of campaigns.results??[]){if(row.job in out && (!out[row.job] || row.day>=out[row.job]!.date))out[row.job]={date:row.day,at:row.updated_at.includes('T')?row.updated_at:row.updated_at.replace(' ','T')+'Z'};}
   return out;
 }
 

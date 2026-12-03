@@ -139,7 +139,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'mobile-pwa-v13';
+const APP_BUILD = 'birthday-scheduler-v14';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -3074,6 +3074,7 @@ async function scheduled(
 ): Promise<void> {
   if (!(await schemaStatus(env.DB)).ready) { console.warn('CRON_PAUSED_SCHEMA_UPGRADE_REQUIRED'); return; }
   if (controller.cron === '* * * * *') {
+    if(new Date(controller.scheduledTime).getUTCMinutes()%8===0){const {ensureTodayBirthdayCampaign}=await import('./lib/campaigns');if(await ensureTodayBirthdayCampaign(env))return;}
     if(new Date(controller.scheduledTime).getUTCMinutes()%4===3){const {recoverInvoiceReceipt}=await import('./lib/db');if(await recoverInvoiceReceipt(env))return;}
     const hourBoundary = new Date(controller.scheduledTime).getUTCMinutes() === 0;
     if(new Date(controller.scheduledTime).getUTCMinutes()%2===1){
