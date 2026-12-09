@@ -1,3 +1,4 @@
+import {MESSAGE_TYPES} from '../lib/message-routing';
 import type { AppSettings } from '../types';
 import { appShell } from './layout';
 import {BROADCAST_VARIABLES} from '../lib/broadcast-template';
@@ -60,12 +61,14 @@ export const fallbackPanel = `
     <label class="flex gap-2"><input id="fallback-invoices" type="checkbox" checked /> گزارش فاکتور، اصلاح و ابطال</label>
     <label class="flex gap-2"><input id="fallback-actions" type="checkbox" checked /> گزارش امتیاز، صندوق و مدیریت</label>
   </div>
+  <p class="hint">برای هر نوع پیام، تلگرام، بله یا هر دو را انتخاب کنید. در حالت ادمین پیام‌های مشتری حداقل یک مقصد می‌خواهند؛ گزارش‌های مدیریتی می‌توانند در هر دو خاموش باشند. تولد و خوش‌آمد در اولویت بالا هستند. حذف تیک، نسخه‌های منتظر همان مقصد را لغو می‌کند؛ به مقصد تازه بازپخش نمی‌شوند. ارسال دستی و تست از این فیلتر مستثناست.</p>
   <div class="grid sm:grid-cols-2 gap-3">
     ${(['telegram', 'bale'] as const).map(ch => `
     <fieldset class="rounded-2xl border border-white/10 p-4 space-y-3">
       <legend class="font-semibold">${ch === 'telegram' ? 'تلگرام' : 'بله'}</legend>
       <label class="flex gap-2 text-sm"><input id="fb-${ch}-selected" type="checkbox" /> ارسال به ${ch === 'telegram' ? 'تلگرام' : 'بله'}</label>
       <div id="fb-${ch}-fields" class="space-y-3 hidden">
+        <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-sm">انتخاب نوع پیام برای ${ch==='telegram'?'تلگرام':'بله'}</summary><div class="grid gap-3 mt-3">${MESSAGE_TYPES.map(t=>`<label class="flex gap-2 text-xs"><input type="checkbox" data-route-channel="${ch}" data-route-type="${t.key}" checked />${t.label}${'urgent' in t?' · اولویت بالا':''}</label>`).join('')}</div></details>
         <label class="label" for="fb-${ch}-chat">شناسه مقصد (Chat ID)</label>
         <input id="fb-${ch}-chat" class="field font-mono" dir="ltr" maxlength="40" placeholder="شناسه عددی یا @channel" autocomplete="off" />
         <label class="label" for="fb-${ch}-token">توکن بات</label>
@@ -127,6 +130,7 @@ export const fallbackScripts = String.raw`
     el('fallback-invoices').checked=c.notifyInvoices!==false;el('fallback-actions').checked=c.notifyActions!==false;el('fallback-errors').checked=c.notifyErrors!==false;
     channels.forEach(function(ch){
       var row=c.channels.find(function(x){return x.channel===ch;});
+      document.querySelectorAll('[data-route-channel="'+ch+'"]').forEach(function(input){input.checked=!row||!row.messageTypes||row.messageTypes.includes(input.dataset.routeType);});
       el('fb-'+ch+'-selected').checked=!!row;el('fb-'+ch+'-chat').value=row?row.chatId:'';
       var input=el('fb-'+ch+'-token');input.value='';input.type='password';input.disabled=!!(row&&row.tokenSource==='env');
       input.placeholder=row&&row.hasToken?'توکن محفوظ است؛ خالی یعنی بدون تغییر':'توکن بات را وارد کنید';
@@ -137,12 +141,13 @@ export const fallbackScripts = String.raw`
     selectedFields();state(c);ready=true;setDirty(false);el('fallback-save').disabled=false;
   }
   function payload(){return{deliveryMode:el('fallback-mode').value,enabled:el('fallback-enabled').checked,notifyEnabled:el('fallback-notify').checked,notifyInvoices:el('fallback-invoices').checked,notifyActions:el('fallback-actions').checked,notifyErrors:el('fallback-errors').checked,
-    channels:channels.filter(function(ch){return el('fb-'+ch+'-selected').checked;}).map(function(ch){return{channel:ch,chatId:el('fb-'+ch+'-chat').value.trim(),token:el('fb-'+ch+'-token').value.trim(),clearToken:el('fb-'+ch+'-clear').checked};})};}
+    channels:channels.filter(function(ch){return el('fb-'+ch+'-selected').checked;}).map(function(ch){return{channel:ch,messageTypes:Array.from(document.querySelectorAll('[data-route-channel="'+ch+'"]:checked')).map(function(input){return input.dataset.routeType;}),chatId:el('fb-'+ch+'-chat').value.trim(),token:el('fb-'+ch+'-token').value.trim(),clearToken:el('fb-'+ch+'-clear').checked};})};}
   async function save(){
     if(!ready)throw new Error('ابتدا تنظیمات را بازخوانی کنید.');
     var data=payload();
     if(lastConfig&&lastConfig.deliveryMode==='admin'&&data.deliveryMode!=='admin'&&!window.confirm('خروج از حالت ادمین، رسیدهای آماده‌نشده و پیام‌های منتظر این مسیر را لغو می‌کند؛ با برگشت دوباره فعال نمی‌شوند. ادامه می‌دهید؟'))throw new Error('تغییر حالت لغو شد.');
     if(lastConfig&&lastConfig.channels.some(function(c){return !data.channels.some(function(n){return n.channel===c.channel;});})&&!window.confirm('حذف مقصد، پیام‌های معلق آن را لغو می‌کند. ادامه می‌دهید؟'))throw new Error('حذف مقصد لغو شد.');
+    if(lastConfig&&lastConfig.channels.some(function(old){var next=data.channels.find(function(c){return c.channel===old.channel;});return next&&old.messageTypes&&old.messageTypes.some(function(t){return !next.messageTypes.includes(t);});})&&!window.confirm('نسخه‌های منتظر نوع حذف‌شده در این مقصد لغو می‌شوند؛ به مقصد دیگر بازپخش نمی‌شوند. ذخیره شود؟'))throw new Error('تغییر مسیر لغو شد.');
     await api('/api/admin/fallback',{method:'PUT',body:data});await loadConfig();
   }
   var bulkSnapshot=null,bulkBusy=false,bulkItems=[];
@@ -235,6 +240,7 @@ export const fallbackScripts = String.raw`
   }
   el('fallback-save').addEventListener('click',async function(){if(busy)return;busy=true;lockConfig(true);setLoading(this,true,'در حال ذخیره…');try{await save();toast('تنظیمات ذخیره شد.','success');await history();}catch(e){report(e);}finally{busy=false;lockConfig(false);setLoading(this,false);}});
   el('fallback-reload').addEventListener('click',async function(){if(busy)return;if(dirty&&!window.confirm('تغییرات ذخیره‌نشده کنار گذاشته شوند؟'))return;busy=true;lockConfig(true);try{await loadConfig();}catch(e){report(e);}finally{busy=false;lockConfig(false);}});
+  document.querySelectorAll('[data-route-channel]').forEach(function(input){input.addEventListener('change',function(){setDirty(true);});});
   ['fallback-mode','fallback-enabled','fallback-notify','fallback-invoices','fallback-actions','fallback-errors'].forEach(function(id){el(id).addEventListener('change',function(){setDirty(true);});});
   channels.forEach(function(ch){
     ['selected','chat','token','clear'].forEach(function(key){el('fb-'+ch+'-'+key).addEventListener(key==='chat'||key==='token'?'input':'change',function(){setDirty(true);selectedFields();});});

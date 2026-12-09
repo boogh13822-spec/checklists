@@ -1,15 +1,16 @@
+import {prepareBirthday} from './birthday';
 /** Resumable admin-only campaign preparation. No customer SMS and no uncertain replay. */
 import type {AppSettings, Bindings, UserRow} from '../types';
-import {createCoupon, tierLabel} from './db';
+import {tierLabel} from './db';
 import {loadFallbackConfig} from './fallback';
 import {fetchWeather, renderSms, sendSms} from './sms';
-import {daysSince,formatJalali,todayISO,todayJalali,toJalali,toGregorian,toPersianDigits,utcStamp,normalizePhone,isValidBirthDate,nowInZone} from './utils';
+import {daysSince,todayISO,todayJalali,toJalali,utcStamp,normalizePhone,isValidBirthDate,nowInZone} from './utils';
 import type {JobResult} from './jobs';
 type Campaign='birthday'|'churn'|'weather';
 type Progress={job:Campaign;day:string;cursor:number;queued:number;scanned:number;status:string;context:string|null;owner:string|null};
 /** Catch a missed daily trigger using the existing minute Cron, admin handoff only.
  * A distinct eight-minute slot prevents queue/campaign work sharing a D1 budget.
- * Never restart today's completed campaign or send yesterday's birthday messages.
+ * Rescans completed days to catch legacy imports/late DOB changes, with stable daily deduplication.
  */
 export async function ensureTodayBirthdayCampaign(env:Bindings):Promise<boolean>{
   const local=nowInZone('Asia/Tehran');
@@ -17,7 +18,10 @@ export async function ensureTodayBirthdayCampaign(env:Bindings):Promise<boolean>
   const config=await loadFallbackConfig(env);
   if(config.deliveryMode!=='admin')return false;
   const existing=await env.DB.prepare("SELECT day FROM campaign_progress WHERE job='birthday'").first<{day:string}>();
-  if(existing?.day===local.iso)return false;
+  if(existing?.day===local.iso){
+    const reset=await env.DB.prepare("UPDATE campaign_progress SET cursor=0,queued=0,scanned=0,status='running',error=NULL,until_ms=0,owner=NULL WHERE job='birthday' AND day=? AND status='done' AND until_ms<=? RETURNING job").bind(local.iso,Date.now()).first();
+    if(!reset)return false;
+  }
   const {loadSettings}=await import('./settings');
   await startAdminCampaign(env,await loadSettings(env,true),'birthday');
   return true;
@@ -43,7 +47,7 @@ export async function startAdminCampaign(env:Bindings,settings:AppSettings,job:C
 /** Returns false only if no resumable work exists. At most three recipient writes per invocation. */
 export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:AppSettings):Promise<boolean>{
   const now=Date.now(),owner=crypto.randomUUID();
-  const candidate=await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only?'AND job=?':''} ORDER BY updated_at,job LIMIT 1`)
+  const candidate=await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only?'AND job=?':''} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`)
     .bind(now,...(only?[only]:[])).first<Progress>();
   if(!candidate)return false;
   if(candidate.day!==todayISO()){
@@ -77,14 +81,13 @@ export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:
         }
         const vars:Record<string,string|number>={name:user.name,tier:tierLabel(user.tier,settings),last_visit:daysSince(user.last_visit_date)};
         if(row.job==='birthday'){
-          const start=toGregorian(today.jy,1,1),startISO=utcStamp(Date.UTC(start.gy,start.gm-1,start.gd)-3.5*3600000);
-          const old=await env.DB.prepare("SELECT code,value,expires_at,is_active,used_count,max_uses FROM coupons WHERE user_id=? AND reason='birthday' AND created_at>=? ORDER BY id DESC LIMIT 1").bind(user.id,startISO).first<{code:string;value:number;expires_at:string|null;is_active:number;used_count:number;max_uses:number}>();
-          if(old&&(!old.is_active||old.used_count>=old.max_uses||(old.expires_at&&Date.parse(old.expires_at.replace(' ','T')+'Z')<=now))){cursor=user.id;scanned++;continue;}
-          const coupon=old??await createCoupon(env.DB,{userId:user.id,kind:'percent',value:settings.birthday_coupon_percent,reason:'birthday',expiresAt:utcStamp(now+14*86400000),maxUses:1});
-          if(!coupon)throw Error('COUPON_PREPARATION_FAILED');vars.coupon=coupon.code;vars.percent=toPersianDigits(coupon.value);vars.expiry=formatJalali(coupon.expires_at);
+          const prepared=await prepareBirthday(env,settings,user);
+          if(prepared==='failed'){failed=true;break;}
+          if(prepared==='queued'||prepared==='existing')queued++;
+          cursor=user.id;scanned++;continue;
         }
         if(row.job==='weather'){const w=JSON.parse(row.context||'{}');Object.assign(vars,{city:w.city,weather:w.label,temp:w.temp,advice:w.advice});}
-        const result=await sendSms(env,settings,{userId:user.id,phone:user.phone,type:row.job,message:renderSms(settings,row.job,vars),expiresAt:row.job==='birthday'?Date.parse(row.day+'T20:30:00Z'):undefined,eventKey:`campaign:${row.job}:${row.day}:${user.id}`,adminOnly:true});
+        const result=await sendSms(env,settings,{userId:user.id,phone:user.phone,type:row.job,message:renderSms(settings,row.job,vars),eventKey:`campaign:${row.job}:${row.day}:${user.id}`,adminOnly:true});
         if(result.status!=='pending'){failed=true;break;}
         queued++;
         if(row.job==='churn')churnIds.push(user.id);

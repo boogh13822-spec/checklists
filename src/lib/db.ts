@@ -1,3 +1,4 @@
+import {prepareBirthday} from './birthday';
 /**
  * ----------------------------------------------------------------------------
  *  منطق کسب‌وکار: مشتری، فاکتور، امتیاز، سطح، معرف و آمار
@@ -236,7 +237,7 @@ export async function registerCustomer(
     try { await sendSms(env, settings, {
       userId: user.id,
       phone: user.phone,
-      type: 'welcome',
+      type: 'welcome',eventKey:'welcome:'+user.id,
       message: renderSms(settings, 'welcome', {
         name: user.name,
         referral_code: user.referral_code ?? referralCode,
@@ -244,6 +245,8 @@ export async function registerCustomer(
       }),
     }); } catch { console.error('CUSTOMER_WELCOME_FAILED',user.id); }
     }
+
+    try{await prepareBirthday(env,settings,user);}catch{console.error('CUSTOMER_BIRTHDAY_PREPARATION_FAILED',user.id);}
 
     return {
       ok: true,

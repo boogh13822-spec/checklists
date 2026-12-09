@@ -1,3 +1,4 @@
+import {prepareBirthday} from './lib/birthday';
 import { personnelRole, can, LEGACY_STAFF_PERMISSIONS, validatePermissions, type StaffPermission } from './lib/permissions';
 import { customerSearchText, customerSearchPattern } from './lib/db';
 /**
@@ -140,7 +141,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'admin-release-v15';
+const APP_BUILD = 'admin-release-v16';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -1725,6 +1726,7 @@ app.put('/api/admin/customers/:id', requireApiRole('admin'), async (c) => {
   await c.env.DB.prepare('UPDATE users SET name = ?, phone = ?, birth_date = ?, nickname = ? WHERE id = ?')
     .bind(name, phone, birthDate || null, body.nickname === undefined ? user.nickname ?? '' : customerSearchText(String(body.nickname)), id)
     .run();
+  try{const updated=await findUserById(c.env.DB,id);if(updated)await prepareBirthday(c.env,c.get('settings'),updated);}catch{console.error('CUSTOMER_BIRTHDAY_PREPARATION_FAILED',id);}
 
   return ok(c, { updated: true });
 });
@@ -3092,18 +3094,20 @@ async function scheduled(
 ): Promise<void> {
   if (!(await schemaStatus(env.DB)).ready) { console.warn('CRON_PAUSED_SCHEMA_UPGRADE_REQUIRED'); return; }
   if (controller.cron === '* * * * *') {
-    if(new Date(controller.scheduledTime).getUTCMinutes()%8===0){const {ensureTodayBirthdayCampaign}=await import('./lib/campaigns');if(await ensureTodayBirthdayCampaign(env))return;}
-    if(new Date(controller.scheduledTime).getUTCMinutes()%4===3){const {recoverInvoiceReceipt}=await import('./lib/db');if(await recoverInvoiceReceipt(env))return;}
-    const hourBoundary = new Date(controller.scheduledTime).getUTCMinutes() === 0;
-    if(new Date(controller.scheduledTime).getUTCMinutes()%2===1){
-      const {resumeAdminCampaign}=await import('./lib/campaigns');const {resumeBroadcast}=await import('./lib/broadcasts');
-      const bulkFirst=new Date(controller.scheduledTime).getUTCMinutes()%8===1;
-      if(bulkFirst){if(await resumeBroadcast(env))return;if(await resumeAdminCampaign(env))return;}
-      else{if(await resumeAdminCampaign(env))return;if(await resumeBroadcast(env))return;}
+    const minute=new Date(controller.scheduledTime).getUTCMinutes();
+    let prepared=false;
+    try{
+      if(minute!==0&&minute%8===0){const {ensureTodayBirthdayCampaign}=await import('./lib/campaigns');prepared=await ensureTodayBirthdayCampaign(env);}
+      if(!prepared&&minute%4===3){const {recoverInvoiceReceipt}=await import('./lib/db');prepared=await recoverInvoiceReceipt(env);}
+      if(!prepared&&minute%2===1){
+        const {resumeAdminCampaign}=await import('./lib/campaigns');const {resumeBroadcast}=await import('./lib/broadcasts');
+        prepared=await resumeAdminCampaign(env,'birthday');
+        if(!prepared)prepared=minute%8===1?(await resumeBroadcast(env)||await resumeAdminCampaign(env)):(await resumeAdminCampaign(env)||await resumeBroadcast(env));
+      }
+    }finally{
+      ctx.waitUntil((prepared||minute===0?processFallbackQueue(env,true):drainFallbackQueue(env)).catch(()=>console.error('fallback cron failed')));
     }
-
-    ctx.waitUntil((hourBoundary ? processFallbackQueue(env, true) : drainFallbackQueue(env)).catch(() => console.error('fallback cron failed')));
-    if (!hourBoundary) return;
+    if(minute!==0)return;
   }
   const settings = await loadSettings(env, true);
   console.log(`[cron] triggered: ${controller.cron}`);
@@ -3130,7 +3134,7 @@ export default {
   async fetch(request, env, ctx) {
     const response = await app.fetch(request, env, ctx);
     if ((['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) && !['/api/admin/fallback/diagnose','/api/admin/broadcasts/preview'].includes(new URL(request.url).pathname)) || (request.method === 'GET' && new URL(request.url).pathname === '/api/admin/fallback/history' && response.status === 200)) {
-      ctx.waitUntil((async () => { if ((await schemaStatus(env.DB)).ready) await processFallbackQueue(env); })().catch(() => console.error('fallback dispatcher failed')));
+      ctx.waitUntil((async () => { if ((await schemaStatus(env.DB)).ready) await (['/api/auth/register','/api/admin/customers','/api/staff/customers'].includes(new URL(request.url).pathname)?drainFallbackQueue(env):processFallbackQueue(env)); })().catch(() => console.error('fallback dispatcher failed')));
     }
     return response;
   },

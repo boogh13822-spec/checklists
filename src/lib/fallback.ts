@@ -2,12 +2,13 @@
  * صف پایدار ارسال جایگزین: D1 outbox + lease اتمیک + waitUntil / Cron.
  * «sent» در این جدول یعنی تحویل به ادمین، نه تحویل پیامک به مشترک.
  */
+import {MESSAGE_TYPES,channelAllows} from './message-routing';
 import type { AppSettings, Bindings } from '../types';
 import { base64ToBytes, bytesToBase64, sha256Hex } from './crypto';
 import { adapters, validBotToken, validChatId, type FallbackChannel } from './fallback-adapters';
 import { formatJalaliDateTime, normalizePhone } from './utils';
 
-export type ChannelConfig = { channel: FallbackChannel; chatId: string; token: string };
+export type ChannelConfig = { channel: FallbackChannel; chatId: string; token: string; messageTypes?:string[] };
 export type FallbackConfig = { deliveryMode?: 'admin' | 'sms'; enabled: boolean; channels: ChannelConfig[]; notifyErrors?: boolean; notifyEnabled?: boolean; notifyInvoices?: boolean; notifyActions?: boolean; configured?: true };
 export type FallbackPayload = { phone: string; message: string; requestedAt: string; userId: number | null; title?: string; reason?: string; handoffRef?: string };
 export type FallbackJob = {
@@ -56,7 +57,7 @@ export function safeFallbackConfig(env: Bindings, config: FallbackConfig) {
   return { deliveryMode: config.deliveryMode ?? 'sms', enabled: config.enabled, notifyEnabled: config.notifyEnabled === true,
     notifyErrors: config.notifyErrors !== false, notifyInvoices: config.notifyInvoices !== false, notifyActions: config.notifyActions !== false, encryptionKeyConfigured,
     channels: config.channels.map(c => ({ channel: c.channel, chatId: c.chatId,
-      hasToken: !!c.token || !!(c.channel === 'telegram' ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN),
+      messageTypes:c.messageTypes??MESSAGE_TYPES.map(t=>t.key),hasToken: !!c.token || !!(c.channel === 'telegram' ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN),
       tokenSource: (c.channel === 'telegram' ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN) ? 'env' : c.token ? 'database' : 'none' })) };
 }
 export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<void> {
@@ -87,7 +88,8 @@ export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<
     if (token && !validBotToken(token)) throw new Error('قالب توکن نامعتبر است.');
     const old = previous.channels.find(x => x.channel === c.channel);
     const encrypted = c.clearToken === true ? '' : token ? await seal(env, token, `token:${c.channel}`) : old?.token ?? '';
-    const candidate: ChannelConfig = { channel: c.channel, chatId: c.chatId.trim(), token: encrypted };
+    if(c.messageTypes!==undefined&&(!Array.isArray(c.messageTypes)||c.messageTypes.some(t=>typeof t!=='string'||!MESSAGE_TYPES.some(v=>v.key===t))||new Set(c.messageTypes).size!==c.messageTypes.length))throw Error('نوع پیام‌های مقصد نامعتبر است.');
+    const candidate: ChannelConfig = { channel: c.channel, chatId: c.chatId.trim(), token: encrypted,messageTypes:c.messageTypes===undefined?old?.messageTypes:c.messageTypes as string[] };
     if ((input.enabled || notifyEnabled || deliveryMode==='admin') && !validBotToken(await channelToken(env, candidate))) throw new Error('برای هر مقصد انتخاب‌شده یک توکن معتبر لازم است.');
     channels.push(candidate);
   }
@@ -95,6 +97,7 @@ export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<
     await encryptionKey(env);
     if (!channels.length) throw new Error('حداقل یک مقصد انتخاب کنید.');
   }
+  if(deliveryMode==='admin')for(const type of MESSAGE_TYPES.filter(t=>!t.key.startsWith('report_'))){if(!channels.some(c=>channelAllows(c,type.key)))throw Error('برای «'+type.label+'» حداقل یک مقصد انتخاب کنید تا پیام مشتری بی‌صدا حذف نشود.');}
   // Single atomic setting write: validation errors never partially update the config.
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
@@ -108,6 +111,7 @@ export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<
         OR (reason='event' AND type!='report_error' AND (?=0 OR (type='report_invoice' AND ?=0) OR (type='report_action' AND ?=0)))
         OR (type='report_error' AND ?=0) OR (reason='admin_handoff' AND ?!='admin'))`)
       .bind(JSON.stringify(channels), input.enabled ? 1 : 0, notifyEnabled ? 1 : 0, notifyInvoices ? 1 : 0, notifyActions ? 1 : 0, notifyErrors ? 1 : 0,deliveryMode),
+    env.DB.prepare(`UPDATE fallback_jobs SET status='skipped',error='ROUTE_CHANGED: نوع پیام از این مقصد برداشته شد.',completed_at=datetime('now'),payload=CASE WHEN type='otp' THEN '' ELSE payload END WHERE status='pending' AND reason NOT IN ('test','manual') AND NOT EXISTS(SELECT 1 FROM json_each(?) c WHERE json_extract(c.value,'$.channel')=fallback_jobs.channel AND json_extract(c.value,'$.chatId')=fallback_jobs.chat_id AND (json_type(c.value,'$.messageTypes') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(c.value,'$.messageTypes')) t WHERE t.value=CASE WHEN fallback_jobs.type IN (${MESSAGE_TYPES.filter(t=>t.key!=='other').map(t=>"'"+t.key+"'").join(',')}) THEN fallback_jobs.type ELSE 'other' END)))`).bind(JSON.stringify(channels)),
     env.DB.prepare("UPDATE broadcasts SET status='cancelled',owner=NULL,error='CONFIG_CHANGED',updated_at=datetime('now') WHERE status IN ('running','paused') AND (?!='admin' OR destinations!=?)").bind(deliveryMode,JSON.stringify(channels.map(x=>({channel:x.channel,chatId:x.chatId})).sort((a,b)=>a.channel.localeCompare(b.channel)))),
     env.DB.prepare("UPDATE fallback_jobs SET status='skipped',error='BROADCAST_CANCELLED: تغییر مسیر',completed_at=datetime('now') WHERE status='pending' AND broadcast_id IN (SELECT id FROM broadcasts WHERE status='cancelled')"),
     env.DB.prepare("UPDATE invoice_receipts SET status='cancelled',owner=NULL,error='MODE_CHANGED' WHERE status IN ('pending','held','processing') AND ?!='admin'").bind(deliveryMode),
@@ -137,8 +141,8 @@ export async function enqueueFallback(env: Bindings, params: { phone: string; me
   const phone = normalizePhone(params.phone);
   if ((reason !== 'event' && reason !== 'manual' && !/^09\d{9}$/.test(phone)) || (phone && !/^09\d{9}$/.test(phone)) || !params.message.trim()) throw new Error('INVALID_FALLBACK_MESSAGE');
   if (params.message.length > 2000) throw new Error('MESSAGE_TOO_LONG');
-  const selected = config.channels.filter(c => !testChannel || c.channel === testChannel);
-  if (!selected.length) { if(params.type === 'report_error') return []; throw new Error('هیچ مقصد ذخیره‌شده‌ای انتخاب نشده است.'); }
+  const selected = config.channels.filter(c => (!testChannel || c.channel === testChannel) && (reason==='test'||reason==='manual'||channelAllows(c,params.type)));
+  if (!selected.length) { if(params.type.startsWith('report_')) return []; throw new Error('هیچ مقصد ذخیره‌شده‌ای انتخاب نشده است.'); }
   const now = Date.now();
   const ids: string[] = [];
   const bindings: (string | number | null)[] = [];
@@ -156,7 +160,7 @@ export async function enqueueFallback(env: Bindings, params: { phone: string; me
   // One SQL statement admits all selected channels or none, even under concurrency.
   const insert = env.DB.prepare(`INSERT OR IGNORE INTO fallback_jobs(id,channel,chat_id,user_id,type,payload,reason,next_at,expires_at,handoff_key,broadcast_id)
     SELECT * FROM (${rows.join(' UNION ALL ')}) WHERE (SELECT COUNT(*) FROM fallback_jobs WHERE status IN ('pending','processing')) <= ? ${reason==='admin_handoff'?"AND COALESCE(json_extract((SELECT value FROM settings WHERE key=?),'$.deliveryMode'),'sms')='admin'":''} ${params.receiptGuard?"AND EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=? AND status='processing' AND owner=?)":''} ${params.broadcastGuard?"AND EXISTS(SELECT 1 FROM broadcasts WHERE id=? AND owner=? AND status='running' AND expires_at>?) AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer' AND is_active=1 AND sms_opt_in=1)":''}`)
-    .bind(...bindings, (params.broadcastGuard?200:1000) - ids.length,...(reason==='admin_handoff'?['sms_fallback_config']:[]),...(params.receiptGuard?[params.receiptGuard.invoiceId,params.receiptGuard.owner]:[]),...(params.broadcastGuard?[params.broadcastGuard.id,params.broadcastGuard.owner,now,params.userId]:[]));
+    .bind(...bindings, (params.broadcastGuard?200:['otp','welcome','birthday'].includes(params.type)?1000:900) - ids.length,...(reason==='admin_handoff'?['sms_fallback_config']:[]),...(params.receiptGuard?[params.receiptGuard.invoiceId,params.receiptGuard.owner]:[]),...(params.broadcastGuard?[params.broadcastGuard.id,params.broadcastGuard.owner,now,params.userId]:[]));
   const inserted = params.type === 'otp' && params.userId !== null
     ? (await env.DB.batch([
       env.DB.prepare(`UPDATE fallback_jobs SET status='skipped',error='SUPERSEDED: کد جدید درخواست شد.',payload='',completed_at=datetime('now')
@@ -217,7 +221,7 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
     await env.DB.prepare(`UPDATE fallback_jobs SET status='expired',error='EXPIRED: مهلت ارسال تمام شد.',payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
       WHERE status='pending' AND expires_at<=?`).bind(now).run();
     const job = await env.DB.prepare(`UPDATE fallback_jobs SET status='processing',locked_at=?,attempts=attempts+1
-      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN reason='test' THEN 1 WHEN type='report_error' THEN 2 WHEN broadcast_id IS NOT NULL THEN 5 WHEN reason='event' THEN 4 ELSE 3 END,next_at,rowid LIMIT 1)
+      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN type IN ('birthday','welcome') THEN 1 WHEN reason='test' THEN 2 WHEN type='report_error' THEN 3 WHEN broadcast_id IS NOT NULL THEN 6 WHEN reason='event' THEN 5 ELSE 4 END,next_at,rowid LIMIT 1)
       AND status='pending' RETURNING *`).bind(now, now, now).first<FallbackJob>();
     if (!job) return false;
     let status = 'failed', error: string | null = null, providerId: string | null = null;
@@ -230,7 +234,7 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
       const recipient=job.broadcast_id&&job.user_id?await env.DB.prepare("SELECT is_active,sms_opt_in FROM users WHERE id=? AND role='customer'").bind(job.user_id).first<{is_active:number;sms_opt_in:number}>():null;
       if(job.broadcast_id&&(!bulk||['cancelled','expired'].includes(bulk.status)||!recipient?.is_active||!recipient.sms_opt_in)){
         status='skipped';error='BROADCAST_CANCELLED_OR_OPT_OUT: پیام همگانی لغو یا رضایت مشتری تغییر کرده است.';
-      }else if (!channel || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
+      }else if (!channel || (!['test','manual'].includes(job.reason)&&!channelAllows(channel,job.type)) || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
         status = 'skipped'; error = 'CONFIG_CHANGED: مسیر جایگزین خاموش یا مقصد/پنل اصلی تغییر کرده است.';
       } else if (job.expires_at <= Date.now() + 12_000) {
         status = 'expired'; error = 'EXPIRED';
@@ -321,7 +325,7 @@ export async function retryFallbackJob(env: Bindings, id: string, confirmDuplica
   }
   const config = await loadFallbackConfig(env);
   const channel = config.channels.find(c => c.channel === job.channel && c.chatId === job.chat_id);
-  if (!channel || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')))
+  if (!channel || (!['test','manual'].includes(job.reason)&&!channelAllows(channel,job.type)) || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')))
     throw new Error('CONFIG_CHANGED');
   if (!validBotToken(await channelToken(env, channel))) throw new Error('INVALID_TOKEN');
   await unseal<FallbackPayload>(env, job.payload, `job:${job.id}`);

@@ -13,6 +13,273 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/lib/crypto.ts
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 32768;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(
+      null,
+      Array.from(bytes.subarray(i, i + chunk))
+    );
+  }
+  return btoa(binary);
+}
+function base64ToBytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+async function pbkdf2(password, salt, iterations, bits) {
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    bits
+  );
+  return new Uint8Array(derived);
+}
+async function hashPassword(password) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(hash)}`;
+}
+async function verifyPassword(password, stored) {
+  if (!stored) return false;
+  const parts = stored.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = parseInt(parts[1], 10);
+  if (!Number.isFinite(iterations) || iterations < 1e4) return false;
+  let salt;
+  let expected;
+  try {
+    salt = base64ToBytes(parts[2]);
+    expected = base64ToBytes(parts[3]);
+  } catch {
+    return false;
+  }
+  const actual = await pbkdf2(password, salt, iterations, expected.length * 8);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i += 1) {
+    diff |= actual[i] ^ expected[i];
+  }
+  return diff === 0;
+}
+function generateCouponCode(prefix = "CAFE") {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let code = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    code += alphabet[bytes[i] % alphabet.length];
+  }
+  return `${prefix}-${code}`;
+}
+async function sha256Hex(input) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+var PBKDF2_ITERATIONS, KEY_LENGTH_BITS;
+var init_crypto = __esm({
+  "src/lib/crypto.ts"() {
+    "use strict";
+    PBKDF2_ITERATIONS = 25e3;
+    KEY_LENGTH_BITS = 256;
+  }
+});
+
+// src/lib/message-routing.ts
+function messageCategory(type) {
+  return MESSAGE_TYPES.some((t) => t.key === type) ? type : "other";
+}
+function channelAllows(channel, type) {
+  return channel.messageTypes === void 0 || channel.messageTypes.includes(messageCategory(type));
+}
+var MESSAGE_TYPES;
+var init_message_routing = __esm({
+  "src/lib/message-routing.ts"() {
+    "use strict";
+    MESSAGE_TYPES = [
+      { key: "welcome", label: "\u062E\u0648\u0634\u200C\u0622\u0645\u062F\u06AF\u0648\u06CC\u06CC", urgent: true },
+      { key: "birthday", label: "\u062A\u0648\u0644\u062F \u0648 \u0647\u062F\u06CC\u0647", urgent: true },
+      { key: "otp", label: "\u06A9\u062F \u0648\u0631\u0648\u062F \u0645\u062D\u0631\u0645\u0627\u0646\u0647" },
+      { key: "invoice", label: "\u0631\u0633\u06CC\u062F \u062E\u0631\u06CC\u062F \u0645\u0634\u062A\u0631\u06CC" },
+      { key: "referral", label: "\u067E\u0627\u062F\u0627\u0634 \u0645\u0639\u0631\u0641\u06CC" },
+      { key: "redeem", label: "\u062A\u0628\u062F\u06CC\u0644 \u0627\u0645\u062A\u06CC\u0627\u0632" },
+      { key: "churn", label: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631" },
+      { key: "weather", label: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627" },
+      { key: "broadcast", label: "\u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC" },
+      { key: "report_invoice", label: "\u06AF\u0632\u0627\u0631\u0634 \u0645\u062F\u06CC\u0631\u06CC\u062A\u06CC \u0641\u0627\u06A9\u062A\u0648\u0631" },
+      { key: "report_action", label: "\u06AF\u0632\u0627\u0631\u0634 \u0639\u0645\u0644\u06CC\u0627\u062A" },
+      { key: "report_error", label: "\u0647\u0634\u062F\u0627\u0631 \u062E\u0637\u0627\u06CC \u0627\u0631\u0633\u0627\u0644" },
+      { key: "other", label: "\u0633\u0627\u06CC\u0631 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0633\u06CC\u0633\u062A\u0645\u06CC" }
+    ];
+  }
+});
+
+// src/lib/fallback-adapters.ts
+function networkCode(error) {
+  const e = error;
+  const code = typeof e?.cause?.code === "string" ? e.cause.code : typeof e?.code === "string" ? e.code : "";
+  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return "DNS_FAILURE";
+  if (["CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_SSL_PROTOCOL_ERROR"].includes(code)) return "TLS_FAILURE";
+  if (["ECONNRESET", "ECONNREFUSED", "UND_ERR_SOCKET"].includes(code)) return "NETWORK_RESET";
+  if (["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"].includes(code) || e?.name === "TimeoutError") return "NETWORK_TIMEOUT";
+  return "FETCH_FAILED";
+}
+function identifier(value, signed = false) {
+  return typeof value === "number" && Number.isSafeInteger(value) && (signed || value >= 0) || typeof value === "string" && (signed ? /^-?\d{1,64}$/ : /^\d{1,64}$/).test(value);
+}
+function validChatId(value) {
+  return /^-?[1-9]\d{0,19}$/.test(value) || /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(value);
+}
+function validBotToken(value) {
+  return /^\d{1,20}:[A-Za-z0-9_-]{20,200}$/.test(value);
+}
+var messages, BotApiAdapter, adapters;
+var init_fallback_adapters = __esm({
+  "src/lib/fallback-adapters.ts"() {
+    "use strict";
+    messages = {
+      NETWORK_TIMEOUT: "\u0645\u0647\u0644\u062A \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u062A\u0645\u0627\u0645 \u0634\u062F.",
+      DNS_FAILURE: "\u0646\u0627\u0645 \u0645\u06CC\u0632\u0628\u0627\u0646 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u062F\u0631 \u0633\u0631\u0648\u0631 \u0642\u0627\u0628\u0644 \u062A\u0628\u062F\u06CC\u0644 \u0628\u0647 \u0646\u0634\u0627\u0646\u06CC \u0634\u0628\u06A9\u0647 \u0646\u0628\u0648\u062F.",
+      TLS_FAILURE: "\u0628\u0631\u0642\u0631\u0627\u0631\u06CC \u0627\u062A\u0635\u0627\u0644 \u0627\u0645\u0646 TLS \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F.",
+      NETWORK_RESET: "\u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u0631 \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0642\u0637\u0639 \u06CC\u0627 \u0631\u062F \u0634\u062F.",
+      FETCH_FAILED: "\u0627\u062C\u0631\u0627\u06CC \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0627\u0632 \u0633\u0631\u0648\u0631 \u0628\u0647 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0634\u06A9\u0633\u062A \u062E\u0648\u0631\u062F\u061B \u0646\u0648\u0639 \u062F\u0642\u06CC\u0642 \u062E\u0637\u0627\u06CC \u0634\u0628\u06A9\u0647 \u0627\u0632 runtime \u0645\u0634\u062E\u0635 \u0646\u0634\u062F.",
+      BODY_READ_FAILED: "\u067E\u0627\u0633\u062E \u0622\u063A\u0627\u0632 \u0634\u062F \u0648\u0644\u06CC \u062E\u0648\u0627\u0646\u062F\u0646 \u06A9\u0627\u0645\u0644 \u0622\u0646 \u0634\u06A9\u0633\u062A \u062E\u0648\u0631\u062F.",
+      RUNTIME_UNAVAILABLE: "\u0627\u0628\u0632\u0627\u0631 \u0644\u0627\u0632\u0645 \u0628\u0631\u0627\u06CC \u0627\u062C\u0631\u0627\u06CC \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u06CC\u0627 \u0644\u063A\u0648 \u0632\u0645\u0627\u0646\u200C\u062F\u0627\u0631 \u0622\u0646 \u062F\u0631 runtime \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0646\u06CC\u0633\u062A.",
+      REQUEST_SETUP_FAILED: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0634\u0631\u0648\u0639 \u0627\u0631\u062A\u0628\u0627\u0637 \u0622\u0645\u0627\u062F\u0647 \u0646\u0634\u062F.",
+      REDIRECT_BLOCKED: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u067E\u0627\u0633\u062E \u0627\u0646\u062A\u0642\u0627\u0644 \u0646\u0634\u0627\u0646\u06CC \u062F\u0627\u062F\u061B \u0628\u0631\u0627\u06CC \u062D\u0641\u0627\u0638\u062A \u0627\u0632 \u062A\u0648\u06A9\u0646\u060C \u0627\u0646\u062A\u0642\u0627\u0644 \u062F\u0646\u0628\u0627\u0644 \u0646\u0634\u062F.",
+      INVALID_RESPONSE: "\u067E\u0627\u0633\u062E \u062F\u0631\u06CC\u0627\u0641\u062A\u06CC\u060C \u067E\u0627\u0633\u062E \u0645\u0639\u062A\u0628\u0631 \u0648 \u0645\u0648\u0631\u062F \u0627\u0646\u062A\u0638\u0627\u0631 Bot API \u0646\u0628\u0648\u062F.",
+      INVALID_TOKEN: "\u062A\u0648\u06A9\u0646 \u0631\u0628\u0627\u062A \u062A\u0648\u0633\u0637 API \u067E\u0630\u06CC\u0631\u0641\u062A\u0647 \u0646\u0634\u062F.",
+      INVALID_CHAT: "API \u0645\u0642\u0635\u062F \u0631\u0627 \u0646\u067E\u0630\u06CC\u0631\u0641\u062A\u061B \u0634\u0646\u0627\u0633\u0647\u0654 \u0686\u062A \u0647\u0645\u0627\u0646 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0648 \u0634\u0631\u0648\u0639 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648/\u062F\u0633\u062A\u0631\u0633\u06CC \u0631\u0628\u0627\u062A \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.",
+      FORBIDDEN: "API \u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u06CC\u0646 \u0639\u0645\u0644\u06CC\u0627\u062A \u0631\u0627 \u0631\u062F \u06A9\u0631\u062F\u061B \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0631\u0628\u0627\u062A \u0645\u0633\u062F\u0648\u062F \u06CC\u0627 \u0645\u062C\u0648\u0632 \u0645\u0642\u0635\u062F \u0645\u062D\u062F\u0648\u062F \u0628\u0627\u0634\u062F.",
+      RATE_LIMITED: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0645\u062D\u062F\u0648\u062F\u06CC\u062A \u0646\u0631\u062E \u0627\u0639\u0644\u0627\u0645 \u06A9\u0631\u062F.",
+      PROVIDER_ERROR: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u067E\u0627\u0633\u062E \u0646\u0627\u0645\u0648\u0641\u0642 \u062F\u0627\u062F\u061B \u0648\u0636\u0639\u06CC\u062A HTTP \u062F\u0631 \u062C\u0632\u0626\u06CC\u0627\u062A \u0622\u0645\u062F\u0647 \u0627\u0633\u062A."
+    };
+    BotApiAdapter = class {
+      constructor(channel, origin) {
+        this.channel = channel;
+        this.origin = origin;
+      }
+      channel;
+      origin;
+      async request(token, method, body, timeoutMs) {
+        const start = Date.now();
+        const d = { referenceId: crypto.randomUUID(), channel: this.channel, method, phase: "setup", code: "", elapsedMs: 0 };
+        let controller;
+        let timer;
+        const fail2 = (code, retryAfter) => {
+          d.code = code;
+          d.elapsedMs = Math.max(0, Date.now() - start);
+          console.warn("MESSENGER_REQUEST_FAILED", { ...d });
+          const unknown = method === "sendMessage" && !["INVALID_TOKEN", "INVALID_CHAT", "FORBIDDEN", "RATE_LIMITED", "RUNTIME_UNAVAILABLE", "REQUEST_SETUP_FAILED"].includes(code);
+          return {
+            ok: false,
+            error: code + ": " + messages[code] + (d.httpStatus ? " HTTP=" + d.httpStatus + "." : "") + " \u0645\u0631\u062D\u0644\u0647=" + d.phase + "\u061B \u067E\u06CC\u06AF\u06CC\u0631\u06CC=" + d.referenceId + "." + (unknown ? " \u0646\u062A\u06CC\u062C\u0647\u0654 \u0627\u0631\u0633\u0627\u0644 \u0646\u0627\u0645\u0634\u062E\u0635 \u0627\u0633\u062A\u061B \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u062A\u06A9\u0631\u0627\u0631 \u0646\u0634\u062F." : ""),
+            diagnostic: { ...d },
+            ...retryAfter === void 0 ? {} : { retryAfter }
+          };
+        };
+        try {
+          if (typeof fetch !== "function" || typeof AbortController !== "function") return fail2("RUNTIME_UNAVAILABLE");
+          controller = new AbortController();
+          timer = setTimeout(() => controller.abort(), timeoutMs);
+          d.phase = "request";
+          const response = await fetch(`${this.origin}/bot${token}/${method}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(body),
+            redirect: "manual",
+            signal: controller.signal
+          });
+          d.httpStatus = response.status;
+          d.phase = "response";
+          if (response.status >= 300 && response.status < 400) return fail2("REDIRECT_BLOCKED");
+          d.phase = "body";
+          const text = await response.text();
+          d.phase = "response";
+          let data = null;
+          if (text.length <= 65536) {
+            try {
+              const value = JSON.parse(text);
+              if (value && typeof value === "object" && !Array.isArray(value)) data = value;
+            } catch {
+            }
+          }
+          const code = data?.ok === false && Number.isInteger(data.error_code) ? data.error_code : response.status;
+          if (code === 429) {
+            const delay = Number(data?.parameters?.retry_after ?? response.headers.get("Retry-After"));
+            return fail2("RATE_LIMITED", Number.isFinite(delay) && delay > 0 ? Math.min(86400, Math.ceil(delay)) : 60);
+          }
+          if (!data || typeof data.ok !== "boolean") return fail2("INVALID_RESPONSE");
+          if (response.ok && data.ok) {
+            if (!data.result || typeof data.result !== "object" || Array.isArray(data.result)) return fail2("INVALID_RESPONSE");
+            const valid = method === "sendMessage" ? identifier(data.result.message_id) : identifier(data.result.id, method === "getChat");
+            if (!valid) return fail2("INVALID_RESPONSE");
+            d.code = "OK";
+            d.elapsedMs = Math.max(0, Date.now() - start);
+            return { ok: true, data, diagnostic: { ...d } };
+          }
+          return fail2(code === 401 || code === 404 ? "INVALID_TOKEN" : code === 403 ? "FORBIDDEN" : code === 400 && method !== "getMe" ? "INVALID_CHAT" : "PROVIDER_ERROR");
+        } catch (error) {
+          return fail2(controller?.signal.aborted ? "NETWORK_TIMEOUT" : d.phase === "setup" ? "REQUEST_SETUP_FAILED" : d.phase === "body" ? "BODY_READ_FAILED" : networkCode(error));
+        } finally {
+          if (timer !== void 0) clearTimeout(timer);
+        }
+      }
+      async send(token, chatId, text) {
+        const result = await this.request(token, "sendMessage", { chat_id: chatId, text }, 12e3);
+        if (!result.ok) return result;
+        return { ok: true, messageId: String(result.data.result.message_id) };
+      }
+      /** Read-only bot identity and chat lookup. Never getUpdates, setWebhook or sendMessage. */
+      async diagnose(token, chatId) {
+        const checks = [];
+        const bot = await this.request(token, "getMe", {}, 6e3);
+        checks.push({
+          stage: "bot",
+          ok: bot.ok,
+          code: bot.ok ? "BOT_REACHABLE" : bot.diagnostic.code,
+          message: bot.ok ? "\u0627\u0631\u062A\u0628\u0627\u0637 \u0633\u0631\u0648\u0631 \u0628\u0627 API \u0648 \u0627\u0639\u062A\u0628\u0627\u0631 \u062A\u0648\u06A9\u0646 \u062A\u0623\u06CC\u06CC\u062F \u0634\u062F." : messages[bot.diagnostic.code],
+          diagnostic: bot.diagnostic
+        });
+        if (bot.ok) {
+          const chat = await this.request(token, "getChat", { chat_id: chatId }, 6e3);
+          checks.push({
+            stage: "chat",
+            ok: chat.ok,
+            code: chat.ok ? "CHAT_REACHABLE" : chat.diagnostic.code,
+            message: chat.ok ? "API \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0645\u0642\u0635\u062F \u0631\u0627 \u0628\u0631\u06AF\u0631\u062F\u0627\u0646\u062F\u061B \u0627\u06CC\u0646 \u0628\u0647\u200C\u062A\u0646\u0647\u0627\u06CC\u06CC \u062A\u0636\u0645\u06CC\u0646 \u0645\u062C\u0648\u0632 \u06CC\u0627 \u062A\u062D\u0648\u06CC\u0644 \u067E\u06CC\u0627\u0645 \u0646\u06CC\u0633\u062A." : messages[chat.diagnostic.code],
+            diagnostic: chat.diagnostic
+          });
+        }
+        return { channel: this.channel, ready: checks.length === 2 && checks.every((c) => c.ok), checks, messageSent: false };
+      }
+    };
+    adapters = {
+      telegram: new BotApiAdapter("telegram", "https://api.telegram.org"),
+      bale: new BotApiAdapter("bale", "https://tapi.bale.ai")
+    };
+  }
+});
+
 // src/lib/utils.ts
 function ok(c, data, status = 200) {
   return c.json({ ok: true, data }, status);
@@ -364,244 +631,6 @@ var init_utils = __esm({
   }
 });
 
-// src/lib/crypto.ts
-function bytesToBase64(bytes) {
-  let binary = "";
-  const chunk = 32768;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode.apply(
-      null,
-      Array.from(bytes.subarray(i, i + chunk))
-    );
-  }
-  return btoa(binary);
-}
-function base64ToBytes(value) {
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-async function pbkdf2(password, salt, iterations, bits) {
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
-  const derived = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations,
-      hash: "SHA-256"
-    },
-    keyMaterial,
-    bits
-  );
-  return new Uint8Array(derived);
-}
-async function hashPassword(password) {
-  const salt = new Uint8Array(16);
-  crypto.getRandomValues(salt);
-  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS, KEY_LENGTH_BITS);
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToBase64(salt)}$${bytesToBase64(hash)}`;
-}
-async function verifyPassword(password, stored) {
-  if (!stored) return false;
-  const parts = stored.split("$");
-  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
-  const iterations = parseInt(parts[1], 10);
-  if (!Number.isFinite(iterations) || iterations < 1e4) return false;
-  let salt;
-  let expected;
-  try {
-    salt = base64ToBytes(parts[2]);
-    expected = base64ToBytes(parts[3]);
-  } catch {
-    return false;
-  }
-  const actual = await pbkdf2(password, salt, iterations, expected.length * 8);
-  if (actual.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < actual.length; i += 1) {
-    diff |= actual[i] ^ expected[i];
-  }
-  return diff === 0;
-}
-function generateCouponCode(prefix = "CAFE") {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint8Array(6);
-  crypto.getRandomValues(bytes);
-  let code = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    code += alphabet[bytes[i] % alphabet.length];
-  }
-  return `${prefix}-${code}`;
-}
-async function sha256Hex(input) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-var PBKDF2_ITERATIONS, KEY_LENGTH_BITS;
-var init_crypto = __esm({
-  "src/lib/crypto.ts"() {
-    "use strict";
-    PBKDF2_ITERATIONS = 25e3;
-    KEY_LENGTH_BITS = 256;
-  }
-});
-
-// src/lib/fallback-adapters.ts
-function networkCode(error) {
-  const e = error;
-  const code = typeof e?.cause?.code === "string" ? e.cause.code : typeof e?.code === "string" ? e.code : "";
-  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return "DNS_FAILURE";
-  if (["CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "ERR_TLS_CERT_ALTNAME_INVALID", "ERR_SSL_PROTOCOL_ERROR"].includes(code)) return "TLS_FAILURE";
-  if (["ECONNRESET", "ECONNREFUSED", "UND_ERR_SOCKET"].includes(code)) return "NETWORK_RESET";
-  if (["ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"].includes(code) || e?.name === "TimeoutError") return "NETWORK_TIMEOUT";
-  return "FETCH_FAILED";
-}
-function identifier(value, signed = false) {
-  return typeof value === "number" && Number.isSafeInteger(value) && (signed || value >= 0) || typeof value === "string" && (signed ? /^-?\d{1,64}$/ : /^\d{1,64}$/).test(value);
-}
-function validChatId(value) {
-  return /^-?[1-9]\d{0,19}$/.test(value) || /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(value);
-}
-function validBotToken(value) {
-  return /^\d{1,20}:[A-Za-z0-9_-]{20,200}$/.test(value);
-}
-var messages, BotApiAdapter, adapters;
-var init_fallback_adapters = __esm({
-  "src/lib/fallback-adapters.ts"() {
-    "use strict";
-    messages = {
-      NETWORK_TIMEOUT: "\u0645\u0647\u0644\u062A \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u062A\u0645\u0627\u0645 \u0634\u062F.",
-      DNS_FAILURE: "\u0646\u0627\u0645 \u0645\u06CC\u0632\u0628\u0627\u0646 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u062F\u0631 \u0633\u0631\u0648\u0631 \u0642\u0627\u0628\u0644 \u062A\u0628\u062F\u06CC\u0644 \u0628\u0647 \u0646\u0634\u0627\u0646\u06CC \u0634\u0628\u06A9\u0647 \u0646\u0628\u0648\u062F.",
-      TLS_FAILURE: "\u0628\u0631\u0642\u0631\u0627\u0631\u06CC \u0627\u062A\u0635\u0627\u0644 \u0627\u0645\u0646 TLS \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F.",
-      NETWORK_RESET: "\u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u0631 \u0628\u0627 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0642\u0637\u0639 \u06CC\u0627 \u0631\u062F \u0634\u062F.",
-      FETCH_FAILED: "\u0627\u062C\u0631\u0627\u06CC \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0627\u0632 \u0633\u0631\u0648\u0631 \u0628\u0647 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0634\u06A9\u0633\u062A \u062E\u0648\u0631\u062F\u061B \u0646\u0648\u0639 \u062F\u0642\u06CC\u0642 \u062E\u0637\u0627\u06CC \u0634\u0628\u06A9\u0647 \u0627\u0632 runtime \u0645\u0634\u062E\u0635 \u0646\u0634\u062F.",
-      BODY_READ_FAILED: "\u067E\u0627\u0633\u062E \u0622\u063A\u0627\u0632 \u0634\u062F \u0648\u0644\u06CC \u062E\u0648\u0627\u0646\u062F\u0646 \u06A9\u0627\u0645\u0644 \u0622\u0646 \u0634\u06A9\u0633\u062A \u062E\u0648\u0631\u062F.",
-      RUNTIME_UNAVAILABLE: "\u0627\u0628\u0632\u0627\u0631 \u0644\u0627\u0632\u0645 \u0628\u0631\u0627\u06CC \u0627\u062C\u0631\u0627\u06CC \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u06CC\u0627 \u0644\u063A\u0648 \u0632\u0645\u0627\u0646\u200C\u062F\u0627\u0631 \u0622\u0646 \u062F\u0631 runtime \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u0646\u06CC\u0633\u062A.",
-      REQUEST_SETUP_FAILED: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u067E\u06CC\u0634 \u0627\u0632 \u0634\u0631\u0648\u0639 \u0627\u0631\u062A\u0628\u0627\u0637 \u0622\u0645\u0627\u062F\u0647 \u0646\u0634\u062F.",
-      REDIRECT_BLOCKED: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u067E\u0627\u0633\u062E \u0627\u0646\u062A\u0642\u0627\u0644 \u0646\u0634\u0627\u0646\u06CC \u062F\u0627\u062F\u061B \u0628\u0631\u0627\u06CC \u062D\u0641\u0627\u0638\u062A \u0627\u0632 \u062A\u0648\u06A9\u0646\u060C \u0627\u0646\u062A\u0642\u0627\u0644 \u062F\u0646\u0628\u0627\u0644 \u0646\u0634\u062F.",
-      INVALID_RESPONSE: "\u067E\u0627\u0633\u062E \u062F\u0631\u06CC\u0627\u0641\u062A\u06CC\u060C \u067E\u0627\u0633\u062E \u0645\u0639\u062A\u0628\u0631 \u0648 \u0645\u0648\u0631\u062F \u0627\u0646\u062A\u0638\u0627\u0631 Bot API \u0646\u0628\u0648\u062F.",
-      INVALID_TOKEN: "\u062A\u0648\u06A9\u0646 \u0631\u0628\u0627\u062A \u062A\u0648\u0633\u0637 API \u067E\u0630\u06CC\u0631\u0641\u062A\u0647 \u0646\u0634\u062F.",
-      INVALID_CHAT: "API \u0645\u0642\u0635\u062F \u0631\u0627 \u0646\u067E\u0630\u06CC\u0631\u0641\u062A\u061B \u0634\u0646\u0627\u0633\u0647\u0654 \u0686\u062A \u0647\u0645\u0627\u0646 \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0648 \u0634\u0631\u0648\u0639 \u06AF\u0641\u062A\u200C\u0648\u06AF\u0648/\u062F\u0633\u062A\u0631\u0633\u06CC \u0631\u0628\u0627\u062A \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.",
-      FORBIDDEN: "API \u062F\u0633\u062A\u0631\u0633\u06CC \u0627\u06CC\u0646 \u0639\u0645\u0644\u06CC\u0627\u062A \u0631\u0627 \u0631\u062F \u06A9\u0631\u062F\u061B \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0631\u0628\u0627\u062A \u0645\u0633\u062F\u0648\u062F \u06CC\u0627 \u0645\u062C\u0648\u0632 \u0645\u0642\u0635\u062F \u0645\u062D\u062F\u0648\u062F \u0628\u0627\u0634\u062F.",
-      RATE_LIMITED: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u0645\u062D\u062F\u0648\u062F\u06CC\u062A \u0646\u0631\u062E \u0627\u0639\u0644\u0627\u0645 \u06A9\u0631\u062F.",
-      PROVIDER_ERROR: "\u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646 \u067E\u0627\u0633\u062E \u0646\u0627\u0645\u0648\u0641\u0642 \u062F\u0627\u062F\u061B \u0648\u0636\u0639\u06CC\u062A HTTP \u062F\u0631 \u062C\u0632\u0626\u06CC\u0627\u062A \u0622\u0645\u062F\u0647 \u0627\u0633\u062A."
-    };
-    BotApiAdapter = class {
-      constructor(channel, origin) {
-        this.channel = channel;
-        this.origin = origin;
-      }
-      channel;
-      origin;
-      async request(token, method, body, timeoutMs) {
-        const start = Date.now();
-        const d = { referenceId: crypto.randomUUID(), channel: this.channel, method, phase: "setup", code: "", elapsedMs: 0 };
-        let controller;
-        let timer;
-        const fail2 = (code, retryAfter) => {
-          d.code = code;
-          d.elapsedMs = Math.max(0, Date.now() - start);
-          console.warn("MESSENGER_REQUEST_FAILED", { ...d });
-          const unknown = method === "sendMessage" && !["INVALID_TOKEN", "INVALID_CHAT", "FORBIDDEN", "RATE_LIMITED", "RUNTIME_UNAVAILABLE", "REQUEST_SETUP_FAILED"].includes(code);
-          return {
-            ok: false,
-            error: code + ": " + messages[code] + (d.httpStatus ? " HTTP=" + d.httpStatus + "." : "") + " \u0645\u0631\u062D\u0644\u0647=" + d.phase + "\u061B \u067E\u06CC\u06AF\u06CC\u0631\u06CC=" + d.referenceId + "." + (unknown ? " \u0646\u062A\u06CC\u062C\u0647\u0654 \u0627\u0631\u0633\u0627\u0644 \u0646\u0627\u0645\u0634\u062E\u0635 \u0627\u0633\u062A\u061B \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u062A\u06A9\u0631\u0627\u0631 \u0646\u0634\u062F." : ""),
-            diagnostic: { ...d },
-            ...retryAfter === void 0 ? {} : { retryAfter }
-          };
-        };
-        try {
-          if (typeof fetch !== "function" || typeof AbortController !== "function") return fail2("RUNTIME_UNAVAILABLE");
-          controller = new AbortController();
-          timer = setTimeout(() => controller.abort(), timeoutMs);
-          d.phase = "request";
-          const response = await fetch(`${this.origin}/bot${token}/${method}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify(body),
-            redirect: "manual",
-            signal: controller.signal
-          });
-          d.httpStatus = response.status;
-          d.phase = "response";
-          if (response.status >= 300 && response.status < 400) return fail2("REDIRECT_BLOCKED");
-          d.phase = "body";
-          const text = await response.text();
-          d.phase = "response";
-          let data = null;
-          if (text.length <= 65536) {
-            try {
-              const value = JSON.parse(text);
-              if (value && typeof value === "object" && !Array.isArray(value)) data = value;
-            } catch {
-            }
-          }
-          const code = data?.ok === false && Number.isInteger(data.error_code) ? data.error_code : response.status;
-          if (code === 429) {
-            const delay = Number(data?.parameters?.retry_after ?? response.headers.get("Retry-After"));
-            return fail2("RATE_LIMITED", Number.isFinite(delay) && delay > 0 ? Math.min(86400, Math.ceil(delay)) : 60);
-          }
-          if (!data || typeof data.ok !== "boolean") return fail2("INVALID_RESPONSE");
-          if (response.ok && data.ok) {
-            if (!data.result || typeof data.result !== "object" || Array.isArray(data.result)) return fail2("INVALID_RESPONSE");
-            const valid = method === "sendMessage" ? identifier(data.result.message_id) : identifier(data.result.id, method === "getChat");
-            if (!valid) return fail2("INVALID_RESPONSE");
-            d.code = "OK";
-            d.elapsedMs = Math.max(0, Date.now() - start);
-            return { ok: true, data, diagnostic: { ...d } };
-          }
-          return fail2(code === 401 || code === 404 ? "INVALID_TOKEN" : code === 403 ? "FORBIDDEN" : code === 400 && method !== "getMe" ? "INVALID_CHAT" : "PROVIDER_ERROR");
-        } catch (error) {
-          return fail2(controller?.signal.aborted ? "NETWORK_TIMEOUT" : d.phase === "setup" ? "REQUEST_SETUP_FAILED" : d.phase === "body" ? "BODY_READ_FAILED" : networkCode(error));
-        } finally {
-          if (timer !== void 0) clearTimeout(timer);
-        }
-      }
-      async send(token, chatId, text) {
-        const result = await this.request(token, "sendMessage", { chat_id: chatId, text }, 12e3);
-        if (!result.ok) return result;
-        return { ok: true, messageId: String(result.data.result.message_id) };
-      }
-      /** Read-only bot identity and chat lookup. Never getUpdates, setWebhook or sendMessage. */
-      async diagnose(token, chatId) {
-        const checks = [];
-        const bot = await this.request(token, "getMe", {}, 6e3);
-        checks.push({
-          stage: "bot",
-          ok: bot.ok,
-          code: bot.ok ? "BOT_REACHABLE" : bot.diagnostic.code,
-          message: bot.ok ? "\u0627\u0631\u062A\u0628\u0627\u0637 \u0633\u0631\u0648\u0631 \u0628\u0627 API \u0648 \u0627\u0639\u062A\u0628\u0627\u0631 \u062A\u0648\u06A9\u0646 \u062A\u0623\u06CC\u06CC\u062F \u0634\u062F." : messages[bot.diagnostic.code],
-          diagnostic: bot.diagnostic
-        });
-        if (bot.ok) {
-          const chat = await this.request(token, "getChat", { chat_id: chatId }, 6e3);
-          checks.push({
-            stage: "chat",
-            ok: chat.ok,
-            code: chat.ok ? "CHAT_REACHABLE" : chat.diagnostic.code,
-            message: chat.ok ? "API \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0645\u0642\u0635\u062F \u0631\u0627 \u0628\u0631\u06AF\u0631\u062F\u0627\u0646\u062F\u061B \u0627\u06CC\u0646 \u0628\u0647\u200C\u062A\u0646\u0647\u0627\u06CC\u06CC \u062A\u0636\u0645\u06CC\u0646 \u0645\u062C\u0648\u0632 \u06CC\u0627 \u062A\u062D\u0648\u06CC\u0644 \u067E\u06CC\u0627\u0645 \u0646\u06CC\u0633\u062A." : messages[chat.diagnostic.code],
-            diagnostic: chat.diagnostic
-          });
-        }
-        return { channel: this.channel, ready: checks.length === 2 && checks.every((c) => c.ok), checks, messageSent: false };
-      }
-    };
-    adapters = {
-      telegram: new BotApiAdapter("telegram", "https://api.telegram.org"),
-      bale: new BotApiAdapter("bale", "https://tapi.bale.ai")
-    };
-  }
-});
-
 // src/lib/settings.ts
 var settings_exports = {};
 __export(settings_exports, {
@@ -926,6 +955,7 @@ function safeFallbackConfig(env, config) {
     channels: config.channels.map((c) => ({
       channel: c.channel,
       chatId: c.chatId,
+      messageTypes: c.messageTypes ?? MESSAGE_TYPES.map((t) => t.key),
       hasToken: !!c.token || !!(c.channel === "telegram" ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN),
       tokenSource: (c.channel === "telegram" ? env.TELEGRAM_BOT_TOKEN : env.BALE_BOT_TOKEN) ? "env" : c.token ? "database" : "none"
     }))
@@ -959,13 +989,17 @@ async function saveFallbackConfig(env, body) {
     if (token && !validBotToken(token)) throw new Error("\u0642\u0627\u0644\u0628 \u062A\u0648\u06A9\u0646 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.");
     const old = previous.channels.find((x) => x.channel === c.channel);
     const encrypted = c.clearToken === true ? "" : token ? await seal(env, token, `token:${c.channel}`) : old?.token ?? "";
-    const candidate = { channel: c.channel, chatId: c.chatId.trim(), token: encrypted };
+    if (c.messageTypes !== void 0 && (!Array.isArray(c.messageTypes) || c.messageTypes.some((t) => typeof t !== "string" || !MESSAGE_TYPES.some((v) => v.key === t)) || new Set(c.messageTypes).size !== c.messageTypes.length)) throw Error("\u0646\u0648\u0639 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0642\u0635\u062F \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.");
+    const candidate = { channel: c.channel, chatId: c.chatId.trim(), token: encrypted, messageTypes: c.messageTypes === void 0 ? old?.messageTypes : c.messageTypes };
     if ((input.enabled || notifyEnabled || deliveryMode === "admin") && !validBotToken(await channelToken(env, candidate))) throw new Error("\u0628\u0631\u0627\u06CC \u0647\u0631 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628\u200C\u0634\u062F\u0647 \u06CC\u06A9 \u062A\u0648\u06A9\u0646 \u0645\u0639\u062A\u0628\u0631 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A.");
     channels.push(candidate);
   }
   if (input.enabled || notifyEnabled || deliveryMode === "admin") {
     await encryptionKey(env);
     if (!channels.length) throw new Error("\u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F.");
+  }
+  if (deliveryMode === "admin") for (const type of MESSAGE_TYPES.filter((t) => !t.key.startsWith("report_"))) {
+    if (!channels.some((c) => channelAllows(c, type.key))) throw Error("\u0628\u0631\u0627\u06CC \xAB" + type.label + "\xBB \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F \u062A\u0627 \u067E\u06CC\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC \u0628\u06CC\u200C\u0635\u062F\u0627 \u062D\u0630\u0641 \u0646\u0634\u0648\u062F.");
   }
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(CONFIG_KEY, JSON.stringify({ deliveryMode, enabled: input.enabled, channels, notifyErrors, notifyEnabled, notifyInvoices, notifyActions })),
@@ -977,6 +1011,7 @@ async function saveFallbackConfig(env, body) {
         OR (reason NOT IN ('test','event','manual','admin_handoff') AND ?=0)
         OR (reason='event' AND type!='report_error' AND (?=0 OR (type='report_invoice' AND ?=0) OR (type='report_action' AND ?=0)))
         OR (type='report_error' AND ?=0) OR (reason='admin_handoff' AND ?!='admin'))`).bind(JSON.stringify(channels), input.enabled ? 1 : 0, notifyEnabled ? 1 : 0, notifyInvoices ? 1 : 0, notifyActions ? 1 : 0, notifyErrors ? 1 : 0, deliveryMode),
+    env.DB.prepare(`UPDATE fallback_jobs SET status='skipped',error='ROUTE_CHANGED: \u0646\u0648\u0639 \u067E\u06CC\u0627\u0645 \u0627\u0632 \u0627\u06CC\u0646 \u0645\u0642\u0635\u062F \u0628\u0631\u062F\u0627\u0634\u062A\u0647 \u0634\u062F.',completed_at=datetime('now'),payload=CASE WHEN type='otp' THEN '' ELSE payload END WHERE status='pending' AND reason NOT IN ('test','manual') AND NOT EXISTS(SELECT 1 FROM json_each(?) c WHERE json_extract(c.value,'$.channel')=fallback_jobs.channel AND json_extract(c.value,'$.chatId')=fallback_jobs.chat_id AND (json_type(c.value,'$.messageTypes') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(c.value,'$.messageTypes')) t WHERE t.value=CASE WHEN fallback_jobs.type IN (${MESSAGE_TYPES.filter((t) => t.key !== "other").map((t) => "'" + t.key + "'").join(",")}) THEN fallback_jobs.type ELSE 'other' END)))`).bind(JSON.stringify(channels)),
     env.DB.prepare("UPDATE broadcasts SET status='cancelled',owner=NULL,error='CONFIG_CHANGED',updated_at=datetime('now') WHERE status IN ('running','paused') AND (?!='admin' OR destinations!=?)").bind(deliveryMode, JSON.stringify(channels.map((x) => ({ channel: x.channel, chatId: x.chatId })).sort((a, b) => a.channel.localeCompare(b.channel)))),
     env.DB.prepare("UPDATE fallback_jobs SET status='skipped',error='BROADCAST_CANCELLED: \u062A\u063A\u06CC\u06CC\u0631 \u0645\u0633\u06CC\u0631',completed_at=datetime('now') WHERE status='pending' AND broadcast_id IN (SELECT id FROM broadcasts WHERE status='cancelled')"),
     env.DB.prepare("UPDATE invoice_receipts SET status='cancelled',owner=NULL,error='MODE_CHANGED' WHERE status IN ('pending','held','processing') AND ?!='admin'").bind(deliveryMode)
@@ -1001,9 +1036,9 @@ async function enqueueFallback(env, params, reason, testChannel) {
   const phone = normalizePhone(params.phone);
   if (reason !== "event" && reason !== "manual" && !/^09\d{9}$/.test(phone) || phone && !/^09\d{9}$/.test(phone) || !params.message.trim()) throw new Error("INVALID_FALLBACK_MESSAGE");
   if (params.message.length > 2e3) throw new Error("MESSAGE_TOO_LONG");
-  const selected = config.channels.filter((c) => !testChannel || c.channel === testChannel);
+  const selected = config.channels.filter((c) => (!testChannel || c.channel === testChannel) && (reason === "test" || reason === "manual" || channelAllows(c, params.type)));
   if (!selected.length) {
-    if (params.type === "report_error") return [];
+    if (params.type.startsWith("report_")) return [];
     throw new Error("\u0647\u06CC\u0686 \u0645\u0642\u0635\u062F \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647\u200C\u0627\u06CC \u0627\u0646\u062A\u062E\u0627\u0628 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.");
   }
   const now = Date.now();
@@ -1020,7 +1055,7 @@ async function enqueueFallback(env, params, reason, testChannel) {
     ids.push(id);
   }
   const insert = env.DB.prepare(`INSERT OR IGNORE INTO fallback_jobs(id,channel,chat_id,user_id,type,payload,reason,next_at,expires_at,handoff_key,broadcast_id)
-    SELECT * FROM (${rows.join(" UNION ALL ")}) WHERE (SELECT COUNT(*) FROM fallback_jobs WHERE status IN ('pending','processing')) <= ? ${reason === "admin_handoff" ? "AND COALESCE(json_extract((SELECT value FROM settings WHERE key=?),'$.deliveryMode'),'sms')='admin'" : ""} ${params.receiptGuard ? "AND EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=? AND status='processing' AND owner=?)" : ""} ${params.broadcastGuard ? "AND EXISTS(SELECT 1 FROM broadcasts WHERE id=? AND owner=? AND status='running' AND expires_at>?) AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer' AND is_active=1 AND sms_opt_in=1)" : ""}`).bind(...bindings, (params.broadcastGuard ? 200 : 1e3) - ids.length, ...reason === "admin_handoff" ? ["sms_fallback_config"] : [], ...params.receiptGuard ? [params.receiptGuard.invoiceId, params.receiptGuard.owner] : [], ...params.broadcastGuard ? [params.broadcastGuard.id, params.broadcastGuard.owner, now, params.userId] : []);
+    SELECT * FROM (${rows.join(" UNION ALL ")}) WHERE (SELECT COUNT(*) FROM fallback_jobs WHERE status IN ('pending','processing')) <= ? ${reason === "admin_handoff" ? "AND COALESCE(json_extract((SELECT value FROM settings WHERE key=?),'$.deliveryMode'),'sms')='admin'" : ""} ${params.receiptGuard ? "AND EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=? AND status='processing' AND owner=?)" : ""} ${params.broadcastGuard ? "AND EXISTS(SELECT 1 FROM broadcasts WHERE id=? AND owner=? AND status='running' AND expires_at>?) AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer' AND is_active=1 AND sms_opt_in=1)" : ""}`).bind(...bindings, (params.broadcastGuard ? 200 : ["otp", "welcome", "birthday"].includes(params.type) ? 1e3 : 900) - ids.length, ...reason === "admin_handoff" ? ["sms_fallback_config"] : [], ...params.receiptGuard ? [params.receiptGuard.invoiceId, params.receiptGuard.owner] : [], ...params.broadcastGuard ? [params.broadcastGuard.id, params.broadcastGuard.owner, now, params.userId] : []);
   const inserted = params.type === "otp" && params.userId !== null ? (await env.DB.batch([
     env.DB.prepare(`UPDATE fallback_jobs SET status='skipped',error='SUPERSEDED: \u06A9\u062F \u062C\u062F\u06CC\u062F \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0634\u062F.',payload='',completed_at=datetime('now')
         WHERE type='otp' AND user_id=? AND status='pending'`).bind(params.userId),
@@ -1087,7 +1122,7 @@ async function processFallbackQueue(env, maintenance = false) {
     await env.DB.prepare(`UPDATE fallback_jobs SET status='expired',error='EXPIRED: \u0645\u0647\u0644\u062A \u0627\u0631\u0633\u0627\u0644 \u062A\u0645\u0627\u0645 \u0634\u062F.',payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
       WHERE status='pending' AND expires_at<=?`).bind(now).run();
     const job = await env.DB.prepare(`UPDATE fallback_jobs SET status='processing',locked_at=?,attempts=attempts+1
-      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN reason='test' THEN 1 WHEN type='report_error' THEN 2 WHEN broadcast_id IS NOT NULL THEN 5 WHEN reason='event' THEN 4 ELSE 3 END,next_at,rowid LIMIT 1)
+      WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN type IN ('birthday','welcome') THEN 1 WHEN reason='test' THEN 2 WHEN type='report_error' THEN 3 WHEN broadcast_id IS NOT NULL THEN 6 WHEN reason='event' THEN 5 ELSE 4 END,next_at,rowid LIMIT 1)
       AND status='pending' RETURNING *`).bind(now, now, now).first();
     if (!job) return false;
     let status = "failed", error = null, providerId = null;
@@ -1101,7 +1136,7 @@ async function processFallbackQueue(env, maintenance = false) {
       if (job.broadcast_id && (!bulk || ["cancelled", "expired"].includes(bulk.status) || !recipient?.is_active || !recipient.sms_opt_in)) {
         status = "skipped";
         error = "BROADCAST_CANCELLED_OR_OPT_OUT: \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0644\u063A\u0648 \u06CC\u0627 \u0631\u0636\u0627\u06CC\u062A \u0645\u0634\u062A\u0631\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A.";
-      } else if (!channel || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual") || job.reason === "inactive" && settings && smsPanelActive(env, settings)) {
+      } else if (!channel || !["test", "manual"].includes(job.reason) && !channelAllows(channel, job.type) || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual") || job.reason === "inactive" && settings && smsPanelActive(env, settings)) {
         status = "skipped";
         error = "CONFIG_CHANGED: \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u062E\u0627\u0645\u0648\u0634 \u06CC\u0627 \u0645\u0642\u0635\u062F/\u067E\u0646\u0644 \u0627\u0635\u0644\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A.";
       } else if (job.expires_at <= Date.now() + 12e3) {
@@ -1202,7 +1237,7 @@ async function retryFallbackJob(env, id, confirmDuplicateRisk = false) {
   }
   const config = await loadFallbackConfig(env);
   const channel = config.channels.find((c) => c.channel === job.channel && c.chatId === job.chat_id);
-  if (!channel || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual"))
+  if (!channel || !["test", "manual"].includes(job.reason) && !channelAllows(channel, job.type) || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual"))
     throw new Error("CONFIG_CHANGED");
   if (!validBotToken(await channelToken(env, channel))) throw new Error("INVALID_TOKEN");
   await unseal(env, job.payload, `job:${job.id}`);
@@ -1222,6 +1257,7 @@ var CONFIG_KEY;
 var init_fallback = __esm({
   "src/lib/fallback.ts"() {
     "use strict";
+    init_message_routing();
     init_crypto();
     init_fallback_adapters();
     init_utils();
@@ -1663,6 +1699,47 @@ var init_sms = __esm({
   }
 });
 
+// src/lib/birthday.ts
+function isBirthdayToday(date) {
+  if (!date || !isValidBirthDate(date)) return false;
+  const [gy, gm, gd] = date.split("-").map(Number), j = toJalali(gy, gm, gd), today = todayJalali();
+  return j.jm === today.jm && j.jd === today.jd;
+}
+async function prepareBirthday(env, settings, user) {
+  if (user.role !== "customer" || !user.is_active || !user.sms_opt_in || !isBirthdayToday(user.birth_date) || !/^09\d{9}$/.test(normalizePhone(user.phone))) return "ineligible";
+  if ((await loadFallbackConfig(env)).deliveryMode !== "admin") return "ineligible";
+  const day = zonedDayRange();
+  const eventKey = `campaign:birthday:${todayISO()}:${user.id}`;
+  const prior = await env.DB.prepare("SELECT id FROM fallback_jobs WHERE user_id=? AND type='birthday' AND (handoff_key=? OR (created_at>=? AND created_at<?)) LIMIT 1").bind(user.id, "handoff-" + await sha256Hex(eventKey), day.start, day.end).first();
+  if (prior) return "existing";
+  const today = todayJalali(), start = toGregorian(today.jy, 1, 1), yearStart = utcStamp(Date.UTC(start.gy, start.gm - 1, start.gd) - 126e5);
+  await env.DB.prepare(`INSERT INTO coupons(code,user_id,kind,value,reason,max_uses,expires_at)
+    SELECT ?,?,'percent',?,'birthday',1,? WHERE NOT EXISTS(SELECT 1 FROM coupons WHERE user_id=? AND reason='birthday' AND created_at>=?)`).bind(generateCouponCode("BD"), user.id, settings.birthday_coupon_percent, utcStamp(Date.now() + 14 * 864e5), user.id, yearStart).run();
+  const coupon = await env.DB.prepare("SELECT code,value,expires_at,is_active,used_count,max_uses FROM coupons WHERE user_id=? AND reason='birthday' AND created_at>=? ORDER BY id DESC LIMIT 1").bind(user.id, yearStart).first();
+  if (!coupon) return "failed";
+  const usable = !!coupon.is_active && coupon.used_count < coupon.max_uses && (!coupon.expires_at || Date.parse(coupon.expires_at.replace(" ", "T") + "Z") > Date.now());
+  const result = await sendSms(env, settings, {
+    userId: user.id,
+    phone: user.phone,
+    type: "birthday",
+    adminOnly: true,
+    message: usable ? renderSms(settings, "birthday", { name: user.name, coupon: coupon.code, percent: toPersianDigits(coupon.value), expiry: formatJalali(coupon.expires_at) }) : `${user.name} \u0639\u0632\u06CC\u0632\u060C \u062A\u0648\u0644\u062F\u062A \u0645\u0628\u0627\u0631\u06A9 \u{1F382}
+\u0627\u0632 \u0647\u0645\u0631\u0627\u0647\u06CC\u200C\u0627\u062A \u0628\u0627 ${settings.cafe_name} \u062E\u0648\u0634\u062D\u0627\u0644\u06CC\u0645\u061B \u0631\u0648\u0632\u062A \u067E\u0631 \u0627\u0632 \u0634\u0627\u062F\u06CC!`,
+    expiresAt: day.endMs,
+    eventKey
+  });
+  return result.status === "pending" ? "queued" : "failed";
+}
+var init_birthday = __esm({
+  "src/lib/birthday.ts"() {
+    "use strict";
+    init_crypto();
+    init_fallback();
+    init_sms();
+    init_utils();
+  }
+});
+
 // src/lib/db.ts
 var db_exports = {};
 __export(db_exports, {
@@ -1823,6 +1900,7 @@ async function registerCustomer(env, settings, input) {
           userId: user.id,
           phone: user.phone,
           type: "welcome",
+          eventKey: "welcome:" + user.id,
           message: renderSms(settings, "welcome", {
             name: user.name,
             referral_code: user.referral_code ?? referralCode,
@@ -1832,6 +1910,11 @@ async function registerCustomer(env, settings, input) {
       } catch {
         console.error("CUSTOMER_WELCOME_FAILED", user.id);
       }
+    }
+    try {
+      await prepareBirthday(env, settings, user);
+    } catch {
+      console.error("CUSTOMER_BIRTHDAY_PREPARATION_FAILED", user.id);
     }
     return {
       ok: true,
@@ -3272,6 +3355,7 @@ var TIER_LABELS, PAYMENT_LABELS;
 var init_db = __esm({
   "src/lib/db.ts"() {
     "use strict";
+    init_birthday();
     init_utils();
     init_crypto();
     init_sms();
@@ -3387,7 +3471,10 @@ async function ensureTodayBirthdayCampaign(env) {
   const config = await loadFallbackConfig(env);
   if (config.deliveryMode !== "admin") return false;
   const existing = await env.DB.prepare("SELECT day FROM campaign_progress WHERE job='birthday'").first();
-  if (existing?.day === local.iso) return false;
+  if (existing?.day === local.iso) {
+    const reset = await env.DB.prepare("UPDATE campaign_progress SET cursor=0,queued=0,scanned=0,status='running',error=NULL,until_ms=0,owner=NULL WHERE job='birthday' AND day=? AND status='done' AND until_ms<=? RETURNING job").bind(local.iso, Date.now()).first();
+    if (!reset) return false;
+  }
   const { loadSettings: loadSettings2 } = await Promise.resolve().then(() => (init_settings(), settings_exports));
   await startAdminCampaign(env, await loadSettings2(env, true), "birthday");
   return true;
@@ -3420,7 +3507,7 @@ async function startAdminCampaign(env, settings, job) {
 }
 async function resumeAdminCampaign(env, only, provided) {
   const now = Date.now(), owner = crypto.randomUUID();
-  const candidate = await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only ? "AND job=?" : ""} ORDER BY updated_at,job LIMIT 1`).bind(now, ...only ? [only] : []).first();
+  const candidate = await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only ? "AND job=?" : ""} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`).bind(now, ...only ? [only] : []).first();
   if (!candidate) return false;
   if (candidate.day !== todayISO()) {
     await env.DB.prepare("UPDATE campaign_progress SET status='expired',error='\u0645\u0647\u0644\u062A \u0631\u0648\u0632 \u06A9\u0645\u067E\u06CC\u0646 \u062A\u0645\u0627\u0645 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645 \u0642\u062F\u06CC\u0645\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0631\u0633\u0627\u0644 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.' WHERE job=? AND day=?").bind(candidate.job, candidate.day).run();
@@ -3471,24 +3558,21 @@ async function resumeAdminCampaign(env, only, provided) {
         }
         const vars = { name: user.name, tier: tierLabel(user.tier, settings), last_visit: daysSince(user.last_visit_date) };
         if (row.job === "birthday") {
-          const start = toGregorian(today.jy, 1, 1), startISO = utcStamp(Date.UTC(start.gy, start.gm - 1, start.gd) - 3.5 * 36e5);
-          const old = await env.DB.prepare("SELECT code,value,expires_at,is_active,used_count,max_uses FROM coupons WHERE user_id=? AND reason='birthday' AND created_at>=? ORDER BY id DESC LIMIT 1").bind(user.id, startISO).first();
-          if (old && (!old.is_active || old.used_count >= old.max_uses || old.expires_at && Date.parse(old.expires_at.replace(" ", "T") + "Z") <= now)) {
-            cursor = user.id;
-            scanned++;
-            continue;
+          const prepared = await prepareBirthday(env, settings, user);
+          if (prepared === "failed") {
+            failed = true;
+            break;
           }
-          const coupon = old ?? await createCoupon(env.DB, { userId: user.id, kind: "percent", value: settings.birthday_coupon_percent, reason: "birthday", expiresAt: utcStamp(now + 14 * 864e5), maxUses: 1 });
-          if (!coupon) throw Error("COUPON_PREPARATION_FAILED");
-          vars.coupon = coupon.code;
-          vars.percent = toPersianDigits(coupon.value);
-          vars.expiry = formatJalali(coupon.expires_at);
+          if (prepared === "queued" || prepared === "existing") queued++;
+          cursor = user.id;
+          scanned++;
+          continue;
         }
         if (row.job === "weather") {
           const w = JSON.parse(row.context || "{}");
           Object.assign(vars, { city: w.city, weather: w.label, temp: w.temp, advice: w.advice });
         }
-        const result = await sendSms(env, settings, { userId: user.id, phone: user.phone, type: row.job, message: renderSms(settings, row.job, vars), expiresAt: row.job === "birthday" ? Date.parse(row.day + "T20:30:00Z") : void 0, eventKey: `campaign:${row.job}:${row.day}:${user.id}`, adminOnly: true });
+        const result = await sendSms(env, settings, { userId: user.id, phone: user.phone, type: row.job, message: renderSms(settings, row.job, vars), eventKey: `campaign:${row.job}:${row.day}:${user.id}`, adminOnly: true });
         if (result.status !== "pending") {
           failed = true;
           break;
@@ -3511,6 +3595,7 @@ async function resumeAdminCampaign(env, only, provided) {
 var init_campaigns = __esm({
   "src/lib/campaigns.ts"() {
     "use strict";
+    init_birthday();
     init_db();
     init_fallback();
     init_sms();
@@ -3888,6 +3973,9 @@ var init_broadcasts = __esm({
   }
 });
 
+// src/index.ts
+init_birthday();
+
 // src/lib/permissions.ts
 var STAFF_PERMISSIONS = {
   "customer.create": "\u062B\u0628\u062A \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u06CC\u062F",
@@ -3922,6 +4010,9 @@ function personnelRole(user) {
 // src/index.ts
 init_db();
 init_fallback();
+
+// src/ui/fallback.ts
+init_message_routing();
 
 // src/ui/layout.ts
 init_utils();
@@ -5036,12 +5127,14 @@ var fallbackPanel = `
     <label class="flex gap-2"><input id="fallback-invoices" type="checkbox" checked /> \u06AF\u0632\u0627\u0631\u0634 \u0641\u0627\u06A9\u062A\u0648\u0631\u060C \u0627\u0635\u0644\u0627\u062D \u0648 \u0627\u0628\u0637\u0627\u0644</label>
     <label class="flex gap-2"><input id="fallback-actions" type="checkbox" checked /> \u06AF\u0632\u0627\u0631\u0634 \u0627\u0645\u062A\u06CC\u0627\u0632\u060C \u0635\u0646\u062F\u0648\u0642 \u0648 \u0645\u062F\u06CC\u0631\u06CC\u062A</label>
   </div>
+  <p class="hint">\u0628\u0631\u0627\u06CC \u0647\u0631 \u0646\u0648\u0639 \u067E\u06CC\u0627\u0645\u060C \u062A\u0644\u06AF\u0631\u0627\u0645\u060C \u0628\u0644\u0647 \u06CC\u0627 \u0647\u0631 \u062F\u0648 \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F. \u062F\u0631 \u062D\u0627\u0644\u062A \u0627\u062F\u0645\u06CC\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0645\u0642\u0635\u062F \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0646\u062F\u061B \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A\u06CC \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u0646\u062F \u062F\u0631 \u0647\u0631 \u062F\u0648 \u062E\u0627\u0645\u0648\u0634 \u0628\u0627\u0634\u0646\u062F. \u062A\u0648\u0644\u062F \u0648 \u062E\u0648\u0634\u200C\u0622\u0645\u062F \u062F\u0631 \u0627\u0648\u0644\u0648\u06CC\u062A \u0628\u0627\u0644\u0627 \u0647\u0633\u062A\u0646\u062F. \u062D\u0630\u0641 \u062A\u06CC\u06A9\u060C \u0646\u0633\u062E\u0647\u200C\u0647\u0627\u06CC \u0645\u0646\u062A\u0638\u0631 \u0647\u0645\u0627\u0646 \u0645\u0642\u0635\u062F \u0631\u0627 \u0644\u063A\u0648 \u0645\u06CC\u200C\u06A9\u0646\u062F\u061B \u0628\u0647 \u0645\u0642\u0635\u062F \u062A\u0627\u0632\u0647 \u0628\u0627\u0632\u067E\u062E\u0634 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0648 \u062A\u0633\u062A \u0627\u0632 \u0627\u06CC\u0646 \u0641\u06CC\u0644\u062A\u0631 \u0645\u0633\u062A\u062B\u0646\u0627\u0633\u062A.</p>
   <div class="grid sm:grid-cols-2 gap-3">
     ${["telegram", "bale"].map((ch) => `
     <fieldset class="rounded-2xl border border-white/10 p-4 space-y-3">
       <legend class="font-semibold">${ch === "telegram" ? "\u062A\u0644\u06AF\u0631\u0627\u0645" : "\u0628\u0644\u0647"}</legend>
       <label class="flex gap-2 text-sm"><input id="fb-${ch}-selected" type="checkbox" /> \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 ${ch === "telegram" ? "\u062A\u0644\u06AF\u0631\u0627\u0645" : "\u0628\u0644\u0647"}</label>
       <div id="fb-${ch}-fields" class="space-y-3 hidden">
+        <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-sm">\u0627\u0646\u062A\u062E\u0627\u0628 \u0646\u0648\u0639 \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC ${ch === "telegram" ? "\u062A\u0644\u06AF\u0631\u0627\u0645" : "\u0628\u0644\u0647"}</summary><div class="grid gap-3 mt-3">${MESSAGE_TYPES.map((t) => `<label class="flex gap-2 text-xs"><input type="checkbox" data-route-channel="${ch}" data-route-type="${t.key}" checked />${t.label}${"urgent" in t ? " \xB7 \u0627\u0648\u0644\u0648\u06CC\u062A \u0628\u0627\u0644\u0627" : ""}</label>`).join("")}</div></details>
         <label class="label" for="fb-${ch}-chat">\u0634\u0646\u0627\u0633\u0647 \u0645\u0642\u0635\u062F (Chat ID)</label>
         <input id="fb-${ch}-chat" class="field font-mono" dir="ltr" maxlength="40" placeholder="\u0634\u0646\u0627\u0633\u0647 \u0639\u062F\u062F\u06CC \u06CC\u0627 @channel" autocomplete="off" />
         <label class="label" for="fb-${ch}-token">\u062A\u0648\u06A9\u0646 \u0628\u0627\u062A</label>
@@ -5102,6 +5195,7 @@ var fallbackScripts = String.raw`
     el('fallback-invoices').checked=c.notifyInvoices!==false;el('fallback-actions').checked=c.notifyActions!==false;el('fallback-errors').checked=c.notifyErrors!==false;
     channels.forEach(function(ch){
       var row=c.channels.find(function(x){return x.channel===ch;});
+      document.querySelectorAll('[data-route-channel="'+ch+'"]').forEach(function(input){input.checked=!row||!row.messageTypes||row.messageTypes.includes(input.dataset.routeType);});
       el('fb-'+ch+'-selected').checked=!!row;el('fb-'+ch+'-chat').value=row?row.chatId:'';
       var input=el('fb-'+ch+'-token');input.value='';input.type='password';input.disabled=!!(row&&row.tokenSource==='env');
       input.placeholder=row&&row.hasToken?'توکن محفوظ است؛ خالی یعنی بدون تغییر':'توکن بات را وارد کنید';
@@ -5112,12 +5206,13 @@ var fallbackScripts = String.raw`
     selectedFields();state(c);ready=true;setDirty(false);el('fallback-save').disabled=false;
   }
   function payload(){return{deliveryMode:el('fallback-mode').value,enabled:el('fallback-enabled').checked,notifyEnabled:el('fallback-notify').checked,notifyInvoices:el('fallback-invoices').checked,notifyActions:el('fallback-actions').checked,notifyErrors:el('fallback-errors').checked,
-    channels:channels.filter(function(ch){return el('fb-'+ch+'-selected').checked;}).map(function(ch){return{channel:ch,chatId:el('fb-'+ch+'-chat').value.trim(),token:el('fb-'+ch+'-token').value.trim(),clearToken:el('fb-'+ch+'-clear').checked};})};}
+    channels:channels.filter(function(ch){return el('fb-'+ch+'-selected').checked;}).map(function(ch){return{channel:ch,messageTypes:Array.from(document.querySelectorAll('[data-route-channel="'+ch+'"]:checked')).map(function(input){return input.dataset.routeType;}),chatId:el('fb-'+ch+'-chat').value.trim(),token:el('fb-'+ch+'-token').value.trim(),clearToken:el('fb-'+ch+'-clear').checked};})};}
   async function save(){
     if(!ready)throw new Error('ابتدا تنظیمات را بازخوانی کنید.');
     var data=payload();
     if(lastConfig&&lastConfig.deliveryMode==='admin'&&data.deliveryMode!=='admin'&&!window.confirm('خروج از حالت ادمین، رسیدهای آماده‌نشده و پیام‌های منتظر این مسیر را لغو می‌کند؛ با برگشت دوباره فعال نمی‌شوند. ادامه می‌دهید؟'))throw new Error('تغییر حالت لغو شد.');
     if(lastConfig&&lastConfig.channels.some(function(c){return !data.channels.some(function(n){return n.channel===c.channel;});})&&!window.confirm('حذف مقصد، پیام‌های معلق آن را لغو می‌کند. ادامه می‌دهید؟'))throw new Error('حذف مقصد لغو شد.');
+    if(lastConfig&&lastConfig.channels.some(function(old){var next=data.channels.find(function(c){return c.channel===old.channel;});return next&&old.messageTypes&&old.messageTypes.some(function(t){return !next.messageTypes.includes(t);});})&&!window.confirm('نسخه‌های منتظر نوع حذف‌شده در این مقصد لغو می‌شوند؛ به مقصد دیگر بازپخش نمی‌شوند. ذخیره شود؟'))throw new Error('تغییر مسیر لغو شد.');
     await api('/api/admin/fallback',{method:'PUT',body:data});await loadConfig();
   }
   var bulkSnapshot=null,bulkBusy=false,bulkItems=[];
@@ -5210,6 +5305,7 @@ var fallbackScripts = String.raw`
   }
   el('fallback-save').addEventListener('click',async function(){if(busy)return;busy=true;lockConfig(true);setLoading(this,true,'در حال ذخیره…');try{await save();toast('تنظیمات ذخیره شد.','success');await history();}catch(e){report(e);}finally{busy=false;lockConfig(false);setLoading(this,false);}});
   el('fallback-reload').addEventListener('click',async function(){if(busy)return;if(dirty&&!window.confirm('تغییرات ذخیره‌نشده کنار گذاشته شوند؟'))return;busy=true;lockConfig(true);try{await loadConfig();}catch(e){report(e);}finally{busy=false;lockConfig(false);}});
+  document.querySelectorAll('[data-route-channel]').forEach(function(input){input.addEventListener('change',function(){setDirty(true);});});
   ['fallback-mode','fallback-enabled','fallback-notify','fallback-invoices','fallback-actions','fallback-errors'].forEach(function(id){el(id).addEventListener('change',function(){setDirty(true);});});
   channels.forEach(function(ch){
     ['selected','chat','token','clear'].forEach(function(key){el('fb-'+ch+'-'+key).addEventListener(key==='chat'||key==='token'?'input':'change',function(){setDirty(true);selectedFields();});});
@@ -16110,7 +16206,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "admin-release-v15";
+var APP_BUILD = "admin-release-v16";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -17358,6 +17454,12 @@ app.put("/api/admin/customers/:id", requireApiRole("admin"), async (c) => {
     }
   }
   await c.env.DB.prepare("UPDATE users SET name = ?, phone = ?, birth_date = ?, nickname = ? WHERE id = ?").bind(name, phone, birthDate || null, body.nickname === void 0 ? user.nickname ?? "" : customerSearchText(String(body.nickname)), id).run();
+  try {
+    const updated = await findUserById(c.env.DB, id);
+    if (updated) await prepareBirthday(c.env, c.get("settings"), updated);
+  } catch {
+    console.error("CUSTOMER_BIRTHDAY_PREPARATION_FAILED", id);
+  }
   return ok(c, { updated: true });
 });
 app.post("/api/admin/customers/:id/points", requireApiRole("admin"), async (c) => {
@@ -18627,29 +18729,27 @@ async function scheduled(controller, env, ctx) {
     return;
   }
   if (controller.cron === "* * * * *") {
-    if (new Date(controller.scheduledTime).getUTCMinutes() % 8 === 0) {
-      const { ensureTodayBirthdayCampaign: ensureTodayBirthdayCampaign2 } = await Promise.resolve().then(() => (init_campaigns(), campaigns_exports));
-      if (await ensureTodayBirthdayCampaign2(env)) return;
-    }
-    if (new Date(controller.scheduledTime).getUTCMinutes() % 4 === 3) {
-      const { recoverInvoiceReceipt: recoverInvoiceReceipt2 } = await Promise.resolve().then(() => (init_db(), db_exports));
-      if (await recoverInvoiceReceipt2(env)) return;
-    }
-    const hourBoundary = new Date(controller.scheduledTime).getUTCMinutes() === 0;
-    if (new Date(controller.scheduledTime).getUTCMinutes() % 2 === 1) {
-      const { resumeAdminCampaign: resumeAdminCampaign2 } = await Promise.resolve().then(() => (init_campaigns(), campaigns_exports));
-      const { resumeBroadcast: resumeBroadcast2 } = await Promise.resolve().then(() => (init_broadcasts(), broadcasts_exports));
-      const bulkFirst = new Date(controller.scheduledTime).getUTCMinutes() % 8 === 1;
-      if (bulkFirst) {
-        if (await resumeBroadcast2(env)) return;
-        if (await resumeAdminCampaign2(env)) return;
-      } else {
-        if (await resumeAdminCampaign2(env)) return;
-        if (await resumeBroadcast2(env)) return;
+    const minute = new Date(controller.scheduledTime).getUTCMinutes();
+    let prepared = false;
+    try {
+      if (minute !== 0 && minute % 8 === 0) {
+        const { ensureTodayBirthdayCampaign: ensureTodayBirthdayCampaign2 } = await Promise.resolve().then(() => (init_campaigns(), campaigns_exports));
+        prepared = await ensureTodayBirthdayCampaign2(env);
       }
+      if (!prepared && minute % 4 === 3) {
+        const { recoverInvoiceReceipt: recoverInvoiceReceipt2 } = await Promise.resolve().then(() => (init_db(), db_exports));
+        prepared = await recoverInvoiceReceipt2(env);
+      }
+      if (!prepared && minute % 2 === 1) {
+        const { resumeAdminCampaign: resumeAdminCampaign2 } = await Promise.resolve().then(() => (init_campaigns(), campaigns_exports));
+        const { resumeBroadcast: resumeBroadcast2 } = await Promise.resolve().then(() => (init_broadcasts(), broadcasts_exports));
+        prepared = await resumeAdminCampaign2(env, "birthday");
+        if (!prepared) prepared = minute % 8 === 1 ? await resumeBroadcast2(env) || await resumeAdminCampaign2(env) : await resumeAdminCampaign2(env) || await resumeBroadcast2(env);
+      }
+    } finally {
+      ctx.waitUntil((prepared || minute === 0 ? processFallbackQueue(env, true) : drainFallbackQueue(env)).catch(() => console.error("fallback cron failed")));
     }
-    ctx.waitUntil((hourBoundary ? processFallbackQueue(env, true) : drainFallbackQueue(env)).catch(() => console.error("fallback cron failed")));
-    if (!hourBoundary) return;
+    if (minute !== 0) return;
   }
   const settings = await loadSettings(env, true);
   console.log(`[cron] triggered: ${controller.cron}`);
@@ -18671,7 +18771,7 @@ var index_default = {
     const response = await app.fetch(request, env, ctx);
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method) && !["/api/admin/fallback/diagnose", "/api/admin/broadcasts/preview"].includes(new URL(request.url).pathname) || request.method === "GET" && new URL(request.url).pathname === "/api/admin/fallback/history" && response.status === 200) {
       ctx.waitUntil((async () => {
-        if ((await schemaStatus(env.DB)).ready) await processFallbackQueue(env);
+        if ((await schemaStatus(env.DB)).ready) await (["/api/auth/register", "/api/admin/customers", "/api/staff/customers"].includes(new URL(request.url).pathname) ? drainFallbackQueue(env) : processFallbackQueue(env));
       })().catch(() => console.error("fallback dispatcher failed")));
     }
     return response;
