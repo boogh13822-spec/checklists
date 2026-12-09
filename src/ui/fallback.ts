@@ -1,27 +1,13 @@
 import {MESSAGE_TYPES} from '../lib/message-routing';
 import type { AppSettings } from '../types';
-import { appShell } from './layout';
+import { appShell, pageHeader } from './layout';
 import {BROADCAST_VARIABLES} from '../lib/broadcast-template';
 
 /** Same compact panel is reused in Settings and the dedicated history page. */
 export const fallbackPanel = `
 <section id="fallback" class="glass rounded-3xl p-4 sm:p-5 scroll-mt-24 space-y-4">
-  <div><h2 class="font-bold text-base">میز پیام‌های مشتری</h2>
-    <p class="hint">۱. دریافت در بله/تلگرام  ←  ۲. کپی متن و شماره  ←  ۳. ارسال دستی و ثبت انجام کار</p></div>
-  <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">پیام همگانی به همهٔ مشتریان</summary><div class="space-y-3 mt-3">
-    <p class="hint">همهٔ مشتریان فعالِ موافق دریافت پیام، بدون شرط آخرین خرید. شماره‌های نامعتبر و حساب‌های غیرفعال کنار گذاشته می‌شوند. روش این بخش فقط بله/تلگرام ادمین است؛ پیامک خودکار و هزینهٔ sms.ir ندارد.</p>
-    <p id="bulk-audience" class="hint" role="status">در حال بررسی مخاطبان…</p>
-    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">متن پیام؛ متغیرها برای هر مشتری جدا جای‌گذاری می‌شوند</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} عزیز، در {cafe} منتظر دیدارت هستیم ☕"></textarea><p id="bulk-count" class="hint">۰ / ۱۵۰۰</p>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">متغیرهای پیام همگانی؛ برای درج کلیک کنید</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map(v=>`<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> · ${v.label}</button>`).join('')}</div><p class="hint mt-2">نمونه: {name} عزیز، موجودی امتیازت در {cafe} برابر {points} است؛ سطح: {tier}. آکولاد تکی و {{name}} هر دو پشتیبانی می‌شوند. {weather} وضعیت هوا، {temp} دمای سانتی‌گراد و {advice} پیشنهاد متناسب با هواست؛ نیازمند تنظیم شهر و کلید OpenWeather. آب‌وهوا هنگام شروع ثابت می‌شود؛ پیش‌نمایش ممکن است کمی متفاوت باشد. متغیر فاکتور یا کوپنِ صادرنشده مثل {amount} یا {coupon} در پیام همگانی معتبر نیست.</p></details>
-    <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">پیش‌نمایش با یک مشتری واقعی</button>
-    <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> مخاطبان، تمام مشتریان فعالِ موافق دریافت پیام هستند.</label>
-    <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> می‌دانم پیام برای ادمین آماده می‌شود و خودم باید برای مشتری بفرستم.</label></fieldset>
-    <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">شروع / پیگیری همان درخواست</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">کنارگذاشتن پیگیری مرورگر</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">تازه‌سازی وضعیت همگانی</button></div>
-    <p id="bulk-preview-note" class="hint">پیش‌نمایش نمونه است؛ مقادیر هر مشتری هنگام آماده‌سازی خوانده می‌شوند. سقف متن نهایی ۲۰۰۰ کاراکتر است.</p><pre id="bulk-preview-text" class="whitespace-pre-wrap break-words text-xs font-sans" role="status" aria-live="polite"></pre>
-    <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
-    <p class="hint">مهلت پیام همگانی ۷ روز است؛ مشتریانِ بعد از شروع وارد آن نمی‌شوند. آماده‌سازی کامل، تأیید تحویل نیست. Cron دقیقه‌ای باید فعال باشد. روی مرورگر مشترک متن حساس ننویسید؛ درخواست تعیین‌تکلیف‌نشده تا پاسخ در نشست همین مرورگر نگه‌داری می‌شود.</p>
-    <div id="bulk-list" class="space-y-2"></div>
-  </div></details>
+  <div><h2 class="font-bold text-base">پیام‌ها، از صف تا ارسال</h2><p class="hint">پیام‌های مشتری را در مقصد دلخواه بگیرید و ارسال نهایی را ثبت کنید.</p></div>
+  <div class="message-workflow" aria-label="مراحل ارسال"><div><b>۱ · دریافت</b>متن و شماره در تلگرام یا بله</div><div><b>۲ · ارسال به مشتری</b>کپی و انتقال دستی توسط شما</div><div><b>۳ · ثبت انجام کار</b>برای جلوگیری از دوباره‌کاری</div></div>
   <p id="fallback-state" class="rounded-xl bg-white/5 p-3 text-xs leading-6" role="status">در حال دریافت تنظیمات…</p>
     <div class="border-t border-white/10 pt-4 space-y-3">
     <div class="flex flex-wrap gap-3 items-center justify-between"><h3 class="font-bold text-sm">کارهای ارسال دستی</h3>
@@ -41,6 +27,20 @@ export const fallbackPanel = `
       <a href="/admin/fallback" class="btn btn-ghost btn-sm">صفحه کامل تاریخچه</a>
     </div>
   </div>
+  <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">پیام همگانی به همهٔ مشتریان</summary><div class="space-y-3 mt-3">
+    <p class="hint">همهٔ مشتریان فعالِ موافق دریافت پیام، بدون شرط آخرین خرید. شماره‌های نامعتبر و حساب‌های غیرفعال کنار گذاشته می‌شوند. روش این بخش فقط بله/تلگرام ادمین است؛ پیامک خودکار و هزینهٔ sms.ir ندارد.</p>
+    <p id="bulk-audience" class="hint" role="status">در حال بررسی مخاطبان…</p>
+    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">متن پیام؛ متغیرها برای هر مشتری جدا جای‌گذاری می‌شوند</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} عزیز، در {cafe} منتظر دیدارت هستیم ☕"></textarea><p id="bulk-count" class="hint">۰ / ۱۵۰۰</p>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">متغیرهای پیام همگانی؛ برای درج کلیک کنید</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map(v=>`<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> · ${v.label}</button>`).join('')}</div><p class="hint mt-2">نمونه: {name} عزیز، موجودی امتیازت در {cafe} برابر {points} است؛ سطح: {tier}. آکولاد تکی و {{name}} هر دو پشتیبانی می‌شوند. {weather} وضعیت هوا، {temp} دمای سانتی‌گراد و {advice} پیشنهاد متناسب با هواست؛ نیازمند تنظیم شهر و کلید OpenWeather. آب‌وهوا هنگام شروع ثابت می‌شود؛ پیش‌نمایش ممکن است کمی متفاوت باشد. متغیر فاکتور یا کوپنِ صادرنشده مثل {amount} یا {coupon} در پیام همگانی معتبر نیست.</p></details>
+    <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">پیش‌نمایش با یک مشتری واقعی</button>
+    <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> مخاطبان، تمام مشتریان فعالِ موافق دریافت پیام هستند.</label>
+    <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> می‌دانم پیام برای ادمین آماده می‌شود و خودم باید برای مشتری بفرستم.</label></fieldset>
+    <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">شروع / پیگیری همان درخواست</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">کنارگذاشتن پیگیری مرورگر</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">تازه‌سازی وضعیت همگانی</button></div>
+    <p id="bulk-preview-note" class="hint">پیش‌نمایش نمونه است؛ مقادیر هر مشتری هنگام آماده‌سازی خوانده می‌شوند. سقف متن نهایی ۲۰۰۰ کاراکتر است.</p><pre id="bulk-preview-text" class="whitespace-pre-wrap break-words text-xs font-sans" role="status" aria-live="polite"></pre>
+    <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
+    <p class="hint">مهلت پیام همگانی ۷ روز است؛ مشتریانِ بعد از شروع وارد آن نمی‌شوند. آماده‌سازی کامل، تأیید تحویل نیست. Cron دقیقه‌ای باید فعال باشد. روی مرورگر مشترک متن حساس ننویسید؛ درخواست تعیین‌تکلیف‌نشده تا پاسخ در نشست همین مرورگر نگه‌داری می‌شود.</p>
+    <div id="bulk-list" class="space-y-2"></div>
+  </div></details>
   <details id="fallback-connection" open class="rounded-2xl border border-white/10 p-4"><summary class="font-bold cursor-pointer">اتصال و روش ارسال (یک‌بار تنظیم کنید)</summary><div class="space-y-4 mt-4">
   <label class="label" for="fallback-mode">روش ارسال پیام‌های مشتری</label>
   <select id="fallback-mode" class="field"><option value="admin">پیشنهادی: فقط به ادمین در بله و تلگرام؛ ارسال نهایی دستی</option><option value="sms">حالت قبلی: پنل پیامک با مسیر جایگزین</option></select>
@@ -295,6 +295,6 @@ export const fallbackScripts = String.raw`
 
 export function adminFallbackPage(settings: AppSettings, userName: string): string {
   return appShell({ title:'پیام‌های ادمین',role:'admin',userName,active:'messages',
-    body:`<div class="max-w-6xl mx-auto p-4 sm:p-6"><a href="/admin/settings" class="btn btn-ghost mb-4">بازگشت به تنظیمات</a>${fallbackPanel}</div>`,
+    body:`<div class="max-w-6xl mx-auto p-4 sm:p-6">${pageHeader({title:'میز پیام‌های مشتری',subtitle:'صف یکپارچهٔ تلگرام و بله؛ ارسال نهایی به مشتری با شماست',iconName:'chat',actions:'<a href="/admin/settings#templates" class="btn btn-ghost btn-sm">ویرایش متن پیام‌ها</a>'})}${fallbackPanel}</div>`,
     scripts:fallbackScripts,cafeName:settings.cafe_name });
 }

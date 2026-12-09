@@ -1,3 +1,5 @@
+import {settingsNavigation,settingsNavigationScripts} from './settings-navigation';
+import {estimateSmsSegments} from '../lib/sms-length';
 import { STAFF_PERMISSIONS, NEW_STAFF_PERMISSIONS, storedPermissions } from '../lib/permissions';
 import { fallbackPanel, fallbackScripts } from './fallback';
 /**
@@ -32,7 +34,7 @@ const TEMPLATE_META: Array<{
 }> = [
   {
     key: 'welcome',
-    title: 'پیامک خوش‌آمدگویی',
+    title: 'پیام خوش‌آمدگویی',
     iconName: 'sparkles',
     description: 'بلافاصله پس از ثبت‌نام مشتری ارسال می‌شود.',
     vars: ['name', 'cafe', 'referral_code'],
@@ -151,6 +153,7 @@ export function adminSettingsPage(input: {
             )
             .join('')}
         </div>
+        <label class="label" for="tpl-${meta.key}">متن ${meta.title}</label>
         <textarea id="tpl-${meta.key}" rows="4" maxlength="1000" class="field text-[12.5px] leading-8" spellcheck="false">${escapeHtml(value)}</textarea>
         <div class="mt-2 rounded-xl bg-black/25 border border-white/5 p-3">
           <div class="text-[9.5px] text-cream/30 mb-1">پیش‌نمایش</div>
@@ -164,31 +167,16 @@ export function adminSettingsPage(input: {
   <div id="settings-editor" class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
     ${pageHeader({
       title: 'تنظیمات باشگاه',
-      subtitle: 'متن پیامک‌ها، نسبت امتیازدهی، منو و اتصال سرویس‌ها',
+      subtitle: 'همه‌چیز برای ادارهٔ باشگاه؛ دسته‌بندی‌شده و در دسترس',
       iconName: 'settings',
       actions: `<button type="button" id="save-settings" class="btn btn-primary btn-sm">${icon('check', 'w-4 h-4')} ذخیره تغییرات</button>`,
     })}
 
-    <div class="glass rounded-2xl p-4 mb-4"><p id="settings-save-state" class="hint" role="status" aria-live="polite">تغییر ذخیره‌نشده‌ای ندارید.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p><p class="hint">ذخیرهٔ اصلی، اطلاعات کافه، امتیازها، قالب‌ها و منو را ذخیره می‌کند؛ بخش پیام‌های ادمین دکمهٔ ذخیرهٔ جدا دارد.</p><a href="/admin/launch" class="btn btn-ghost btn-sm mt-2">راهنمای راه‌اندازی و بررسی انتشار</a></div>
-    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-5">
-      ${[
-        { href: '#general', label: 'اطلاعات کافه', iconName: 'coffee' },
-        { href: '#points', label: 'امتیاز و سطح', iconName: 'star' },
-        { href: '#rewards', label: 'باشگاه مشتری', iconName: 'gift' },
-        { href: '#templates', label: 'قالب پیامک', iconName: 'chat' },
-        { href: '#automation', label: 'جاب‌های خودکار', iconName: 'refresh' },
-        { href: '#integrations', label: 'اتصال سرویس‌ها', iconName: 'key' },
-        { href: '#fallback', label: 'ارسال جایگزین', iconName: 'chat' },
-        { href: '#menu', label: 'منوی کافه', iconName: 'receipt' },
-      ]
-        .map(
-          (item) =>
-            `<a href="${item.href}" class="btn btn-ghost btn-sm shrink-0">${icon(item.iconName, 'w-3.5 h-3.5')} ${item.label}</a>`
-        )
-        .join('')}
-    </div>
-
-    <div class="space-y-5">
+    <div class="settings-overview"><div><span class="settings-overview-label">فضای مدیریت باشگاه</span><p id="settings-save-state" class="hint" role="status" aria-live="polite">تغییر ذخیره‌نشده‌ای ندارید.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p></div><a href="/admin/launch" class="btn btn-ghost btn-sm">${icon('shield','w-4 h-4')} بررسی راه‌اندازی</a></div>
+    <div class="settings-workspace">
+    ${settingsNavigation}
+    <div class="settings-content space-y-5">
+      <p class="settings-scope-note">ذخیرهٔ اصلی شامل اطلاعات کافه، امتیازها، هدیه‌ها، متن‌ها و منو است. «تلگرام و بله» تنظیمات و دکمهٔ ذخیرهٔ جدا دارد.</p>
 
       <!-- General -->
       <section id="general" class="glass rounded-3xl overflow-hidden scroll-mt-24">
@@ -352,11 +340,11 @@ export function adminSettingsPage(input: {
       <section id="templates" class="space-y-3 scroll-mt-24">
         <div class="glass rounded-3xl px-5 py-4 flex items-center gap-2">
           <span class="w-8 h-8 rounded-xl bg-gold/10 border border-gold/20 text-gold flex items-center justify-center">${icon('chat', 'w-4 h-4')}</span>
-          <h2 class="font-bold text-sm">قالب‌های پیامک</h2>
+          <h2 class="font-bold text-sm">متن پیام‌های مشتری</h2>
           <span class="badge tone-muted me-auto">${toPersianDigits(smsToday.sent)} ارسال موفق امروز</span>
         </div>
         <div class="grid lg:grid-cols-2 gap-3">
-          <button id="templates-suggest" type="button" class="btn btn-ghost btn-sm">استفاده از متن‌های صمیمی پیشنهادی</button><p class="hint">قالب سفارشی خودکار عوض نمی‌شود. پیشنهادها را پیش‌نمایش کنید و سپس ذخیرهٔ تنظیمات را بزنید؛ وعدهٔ تخفیف بدون کوپن واقعی ننویسید.</p>
+          <button id="templates-suggest" type="button" class="btn btn-ghost btn-sm">استفاده از متن‌های صمیمی پیشنهادی</button><p class="hint">تعداد بخش پیامک، برآورد است و در تلگرام/بله کاربرد تعرفه‌ای ندارد. قالب سفارشی خودکار عوض نمی‌شود. پیشنهادها را پیش‌نمایش کنید و سپس ذخیرهٔ تنظیمات را بزنید؛ وعدهٔ تخفیف بدون کوپن واقعی ننویسید.</p>
           ${templateCards}
         </div>
       </section>
@@ -440,7 +428,7 @@ export function adminSettingsPage(input: {
             <div class="flex gap-2">
               <input id="sms_api_key" type="password" dir="ltr" class="field text-left font-mono" value="" autocomplete="off"
                 placeholder="${hasSmsKey ? 'کلید ذخیره شده است — برای تغییر، مقدار جدید را وارد کنید' : 'کلید API را وارد کنید'}" />
-              <button type="button" data-reveal="sms_api_key" class="btn btn-ghost btn-sm shrink-0">${icon('search', 'w-4 h-4')}</button>
+              <button type="button" data-reveal="sms_api_key" aria-label="نمایش یا پنهان‌کردن کلید پیامک" aria-pressed="false" class="btn btn-ghost btn-sm shrink-0">${icon('search', 'w-4 h-4')}</button>
             </div>
             <div class="flex items-center justify-between gap-2 mt-2">
               <p class="hint !mt-0">
@@ -461,7 +449,7 @@ export function adminSettingsPage(input: {
             <div class="flex gap-2">
               <input id="weather_api_key" type="password" dir="ltr" class="field text-left font-mono" value="" autocomplete="off"
                 placeholder="${hasWeatherKey ? 'کلید ذخیره شده است — برای تغییر، مقدار جدید را وارد کنید' : 'کلید API را وارد کنید'}" />
-              <button type="button" data-reveal="weather_api_key" class="btn btn-ghost btn-sm shrink-0">${icon('search', 'w-4 h-4')}</button>
+              <button type="button" data-reveal="weather_api_key" aria-label="نمایش یا پنهان‌کردن کلید آب‌وهوا" aria-pressed="false" class="btn btn-ghost btn-sm shrink-0">${icon('search', 'w-4 h-4')}</button>
             </div>
             <div class="flex items-center justify-between gap-2 mt-2">
               <p class="hint !mt-0">دریافت کلید از openweathermap.org — پلن رایگان کافی است.</p>
@@ -506,10 +494,11 @@ export function adminSettingsPage(input: {
         </div>
       </section>
 
-      <div class="flex items-center justify-between gap-3 glass rounded-2xl p-4">
-        <p class="text-[10.5px] text-cream/40 leading-5">تغییرات بلافاصله پس از ذخیره روی صفحه ثبت فاکتور و پیامک‌های بعدی اعمال می‌شود.</p>
+      <div id="settings-savebar" class="settings-savebar flex items-center justify-between gap-3 glass rounded-2xl p-4">
+        <p id="settings-save-state-bottom" class="hint" role="status" aria-live="polite">تغییرات بلافاصله پس از ذخیره روی صفحه ثبت فاکتور و پیامک‌های بعدی اعمال می‌شود.</p>
         <button type="button" id="save-settings-bottom" class="btn btn-primary btn-sm shrink-0">${icon('check', 'w-4 h-4')} ذخیره</button>
       </div>
+    </div>
     </div>
   </div>
   `;
@@ -527,20 +516,15 @@ export function adminSettingsPage(input: {
     )};
     var menuItems = ${jsonForScript(menu)};
     var settingsRevision=${jsonForScript(input.revision??'initial')},saving=false,baseline='';
-    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
+    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.closest('#settings-navigation')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
     function draft(){return JSON.stringify({fields:fields().map(function(el){return [el.id||el.name,el.type==='checkbox'||el.type==='radio'?el.checked:el.value];}),menu:menuItems});}
-    function savedState(){document.getElementById('settings-save-state').textContent=saving?'در حال ذخیره؛ لطفاً صبر کنید…':draft()!==baseline?'تغییر ذخیره‌نشده دارید؛ برای اعمال، ذخیره را بزنید.':'همهٔ تغییرات این فرم ذخیره شده‌اند.';}
+    function savedState(){var changed=draft()!==baseline;var text=saving?'در حال ذخیره؛ لطفاً صبر کنید…':changed?'تغییر ذخیره‌نشده دارید؛ برای اعمال، ذخیره را بزنید.':'همهٔ تغییرات این فرم ذخیره شده‌اند.';['settings-save-state','settings-save-state-bottom'].forEach(function(id){var node=document.getElementById(id);if(node)node.textContent=text;});document.getElementById('settings-editor').classList.toggle('has-unsaved-changes',changed);}
     window.addEventListener('beforeunload',function(event){if(draft()!==baseline){event.preventDefault();event.returnValue='';}});
     document.getElementById('settings-editor').addEventListener('input',function(){setTimeout(savedState,0);});
     document.getElementById('settings-editor').addEventListener('change',function(){setTimeout(savedState,0);});
     document.getElementById('settings-editor').addEventListener('click',function(){setTimeout(savedState,0);});
 
-    function smsParts(text) {
-      var len = text.length;
-      var persian = /[\\u0600-\\u06FF]/.test(text);
-      var per = persian ? 70 : 160;
-      return Math.max(1, Math.ceil(len / per));
-    }
+    var smsParts = ${estimateSmsSegments.toString()};
 
     function renderTemplateStats(key) {
       var area = document.getElementById('tpl-' + key);
@@ -575,7 +559,9 @@ export function adminSettingsPage(input: {
       var start = target.selectionStart || 0;
       var end = target.selectionEnd || 0;
       var value = target.value;
-      target.value = value.slice(0, start) + chip.dataset.var + value.slice(end);
+      var next=value.slice(0,start)+chip.dataset.var+value.slice(end);
+      if(target.maxLength>0&&next.length>target.maxLength){toast('متن به سقف مجاز رسیده؛ ابتدا کمی کوتاهش کنید.','error');return;}
+      target.value=next;target.dispatchEvent(new Event('input',{bubbles:true}));
       target.focus();
       var pos = start + chip.dataset.var.length;
       try { target.setSelectionRange(pos, pos); } catch (e) {}
@@ -585,7 +571,7 @@ export function adminSettingsPage(input: {
     document.querySelectorAll('[data-reveal]').forEach(function (button) {
       button.addEventListener('click', function () {
         var input = document.getElementById(button.dataset.reveal);
-        input.type = input.type === 'password' ? 'text' : 'password';
+        input.type = input.type === 'password' ? 'text' : 'password';button.setAttribute('aria-pressed',String(input.type==='text'));
       });
     });
 
@@ -820,7 +806,7 @@ export function adminSettingsPage(input: {
     userName,
     active: 'settings',
     body,
-    scripts: scripts + fallbackScripts,
+    scripts: scripts + fallbackScripts + settingsNavigationScripts,
     cafeName: settings.cafe_name,
   });
 }
@@ -921,29 +907,29 @@ export function adminStaffPage(input: {
     <div class="modal-panel glass-strong rounded-3xl max-w-md w-full p-6">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold">کارمند جدید</h2>
-        <button type="button" id="close-staff" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
+        <button type="button" id="close-staff" aria-label="بستن پنجره" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
       </div>
       <form id="staff-form" class="space-y-4">
         <div>
-          <label class="label">نام</label>
+          <label class="label" for="s-name">نام</label>
           <input id="s-name" type="text" class="field" maxlength="60" required />
         </div>
         <div>
-          <label class="label">شماره موبایل</label>
+          <label class="label" for="s-phone">شماره موبایل</label>
           <input id="s-phone" type="tel" dir="ltr" class="field text-left tracking-wider" maxlength="13" placeholder="09xxxxxxxxx" required />
         </div>
         <div>
-          <label class="label">نقش</label>
+          <label class="label" for="s-role">نقش</label>
           <select id="s-role" class="field">
             <option value="staff">کارمند (فقط ثبت فاکتور)</option>
             <option value="admin">ادمین (دسترسی کامل)</option>
           </select>
         </div>
         <div>
-          <label class="label">رمز عبور</label>
+          <label class="label" for="s-password">رمز عبور</label>
           <div class="flex gap-2">
             <input id="s-password" type="text" dir="ltr" class="field text-left font-mono" minlength="8" maxlength="72" required />
-            <button type="button" id="gen-pass" class="btn btn-ghost btn-sm shrink-0">${icon('refresh', 'w-4 h-4')}</button>
+            <button type="button" id="gen-pass" aria-label="ساخت رمز عبور تصادفی" class="btn btn-ghost btn-sm shrink-0">${icon('refresh', 'w-4 h-4')}</button>
           </div>
           <p class="hint">رمز را به کارمند اطلاع دهید؛ بعداً می‌تواند تغییر دهد.</p>
         </div>
@@ -1331,7 +1317,7 @@ export function adminCouponsPage(input: {
     <div class="modal-panel glass-strong rounded-3xl max-w-sm w-full p-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-base font-bold">کد تخفیف جدید</h2>
-        <button type="button" id="close-coupon" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
+        <button type="button" id="close-coupon" aria-label="بستن پنجره" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
       </div>
       <div class="space-y-4">
         <div>

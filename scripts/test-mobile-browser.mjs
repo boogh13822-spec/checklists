@@ -37,6 +37,17 @@ try{
       }
     });
   }
+  for(const width of [320,390,768,1280]){
+    await test('v17 every settings section is usable without horizontal overflow at '+width+'px',async()=>{
+      await adminPage.setViewportSize({width,height:844});await adminPage.goto(BASE+'/admin/settings');const ids=await adminPage.locator('[data-settings-link]').evaluateAll(nodes=>nodes.map(n=>n.dataset.settingsLink));assert.equal(ids.length,9);
+      for(const id of ids){if(width<768)await adminPage.locator('#settings-nav-toggle').click();await adminPage.locator('[data-settings-link="'+id+'"]').click();assert(await adminPage.locator('#'+id).isVisible());assert.equal(await adminPage.locator('.settings-panel:visible').count(),1);assert(await adminPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'overflow '+width+' '+id);}
+    });
+  }
+  await test('v17 closed legacy modals stay hidden regardless of stylesheet load order',async()=>{
+    for(const [path,modal,open,close] of [['/admin/customers','#add-modal','#open-add','#close-add'],['/admin/staff','#staff-modal','#open-add-staff','#close-staff']]){
+      await adminPage.goto(BASE+path);assert(!(await adminPage.locator(modal).isVisible()));await adminPage.locator(open).click();assert(await adminPage.locator(modal).isVisible());await adminPage.locator(close).click();assert(!(await adminPage.locator(modal).isVisible()));
+    }
+  });
   await adminPage.setViewportSize({width:390,height:844});await adminPage.goto(BASE+'/admin/fallback');
   if(process.env.MOBILE_SCREENSHOTS_DIR)await adminPage.screenshot({path:join(process.env.MOBILE_SCREENSHOTS_DIR,'admin-mobile.png')});
   await test('mobile More reaches every admin section, Escape closes it and focus returns',async()=>{
@@ -66,5 +77,5 @@ try{
     await adminPage.goto(BASE+'/admin');await adminPage.evaluate(()=>navigator.serviceWorker.ready);await adminPage.waitForFunction(()=>navigator.serviceWorker.controller!==null);assert.deepEqual(await adminPage.evaluate(()=>caches.keys()),[]);await adminContext.setOffline(true);const response=await adminPage.goto(BASE+'/admin/customers?private=do-not-echo');assert.equal(response.status(),503);const text=await adminPage.locator('body').innerText();assert(text.includes('اتصال'));assert(!text.includes('do-not-echo'));assert(!text.includes('0912'));await adminContext.setOffline(false);await adminPage.reload();assert.equal(await adminPage.locator('h1').count(),1);assert.deepEqual(await adminPage.evaluate(()=>caches.keys()),[]);
   });
   await test('all responsive/PWA flows have zero uncaught browser exceptions',async()=>assert.deepEqual(errors,[]));
-  console.log(`\n${passed}/${passed} mobile/PWA Chromium checks passed; 72 page/viewport combinations, local equivalent Tailwind, no live installation.`);
+  console.log(`\n${passed}/${passed} mobile/PWA Chromium checks passed; 108 page/section/viewport combinations, local equivalent Tailwind, no live installation.`);
 }finally{await browser?.close();await rm(dir,{recursive:true,force:true});}

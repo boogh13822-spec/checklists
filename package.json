@@ -31,7 +31,9 @@
     "test:workflow": "node scripts/test-workflow.mjs",
     "test:workflow:browser": "node scripts/test-workflow-browser.mjs",
     "test:pwa": "node scripts/test-pwa.mjs",
-    "test:mobile:browser": "node scripts/test-mobile-browser.mjs"
+    "test:mobile:browser": "node scripts/test-mobile-browser.mjs",
+    "test:design": "node scripts/test-design.mjs",
+    "test:accessibility:browser": "node scripts/test-accessibility-browser.mjs"
   },
   "dependencies": {
     "hono": "^4.13.23"

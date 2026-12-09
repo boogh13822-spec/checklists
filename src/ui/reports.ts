@@ -542,7 +542,7 @@ export function adminLogsPage(input: {
 
     <form method="get" action="/admin/logs" class="glass rounded-2xl p-4 mb-4">
       <div class="grid sm:grid-cols-[1fr_1fr_auto] gap-2.5">
-        <select name="action" class="field">
+        <select name="action" class="field" aria-label="نوع اقدام">
           <option value="">همهٔ اقدام‌ها</option>
           ${actionOptions}
         </select>

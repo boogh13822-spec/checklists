@@ -484,17 +484,17 @@ export function adminShiftsPage(input: {
       <div class="grid sm:grid-cols-4 gap-2.5">
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">از</span>
-          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="روز شروع بازه"></select>
+          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="ماه شروع بازه"></select>
+          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="سال شروع بازه"></select>
         </div>
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">تا</span>
-          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="روز پایان بازه"></select>
+          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="ماه پایان بازه"></select>
+          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="سال پایان بازه"></select>
         </div>
-        <select name="staff" class="field !py-2 text-[12px]">
+        <select name="staff" class="field !py-2 text-[12px]" aria-label="کارمند">
           <option value="">همهٔ کارکنان</option>
           ${staffOptions
             .map(
@@ -504,7 +504,7 @@ export function adminShiftsPage(input: {
             .join('')}
         </select>
         <div class="flex gap-2">
-          <select name="status" class="field !py-2 text-[12px] flex-1">
+          <select name="status" class="field !py-2 text-[12px] flex-1" aria-label="وضعیت">
             <option value="all" ${filters.status === 'all' ? 'selected' : ''}>همه</option>
             <option value="open" ${filters.status === 'open' ? 'selected' : ''}>باز</option>
             <option value="closed" ${filters.status === 'closed' ? 'selected' : ''}>بسته</option>

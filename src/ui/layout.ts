@@ -245,6 +245,7 @@ export const BASE_STYLES = `
   input[type='number']::-webkit-outer-spin-button, input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type='number'] { -moz-appearance: textfield; }
 
+  .modal-backdrop.hidden { display:none!important; }
   .modal-backdrop { position: fixed; inset: 0; background: rgba(5,3,2,.72); backdrop-filter: blur(6px); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 1rem; animation: fadeIn .2s ease; }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .modal-panel { animation: modalIn .28s cubic-bezier(.2,.9,.3,1.15); }
@@ -304,6 +305,73 @@ export const BASE_STYLES = `
   }
   @media(min-width:1024px){ .app-main { padding-bottom:2rem; } }
   @media(display-mode:standalone){ body { min-height:100dvh; } header { padding-top:env(safe-area-inset-top); } }
+  /* v17: quieter surfaces and consistent hierarchy, shared by every role. */
+  :root { color-scheme:dark; --surface:#1c1713; --surface-raised:#26201a; --line:rgba(246,236,221,.12); }
+  [hidden] { display:none!important; }
+  body { background-image:radial-gradient(1100px 600px at 95% -10%,rgba(232,180,90,.085),transparent 65%); }
+  .glass { background:linear-gradient(135deg,rgba(42,34,27,.72),rgba(28,23,19,.92));border-color:var(--line);box-shadow:0 8px 28px -24px #000; }
+  .field { background:rgba(10,8,6,.28);min-height:46px;border-color:rgba(246,236,221,.19); }
+  .field:hover:not(:disabled) { border-color:rgba(232,180,90,.4); }
+  .field::placeholder { color:rgba(246,236,221,.5); }
+  .label { color:rgba(246,236,221,.82);font-weight:600; }
+  .hint { color:rgba(246,236,221,.67);line-height:1.9;font-size:.78rem; }
+  :is([class~="text-cream/25"],[class~="text-cream/30"],[class~="text-cream/35"],[class~="text-cream/40"],[class~="text-cream/45"],[class~="text-cream/50"]) { color:rgba(246,236,221,.65); }
+  :is(a,button,summary,input,select,textarea):focus-visible { outline:2px solid var(--gold);outline-offset:4px; }
+  input[type=checkbox],input[type=radio] { accent-color:var(--gold); }
+  summary { line-height:1.8;list-style-position:inside; }
+  details[open]>summary { color:var(--gold-soft); }
+  .app-sidebar { background:rgba(21,16,12,.86); }
+  .nav-item { min-height:44px;margin-block:2px; }
+  .nav-item>svg { opacity:.75;flex-shrink:0; }
+  .nav-item.active { background:linear-gradient(90deg,rgba(232,180,90,.07),rgba(232,180,90,.16));font-weight:700; }
+  .nav-group-label { margin:1.1rem .8rem .45rem;font-size:.65rem;font-weight:700;color:rgba(246,236,221,.48); }
+  .page-heading { padding-bottom:1.25rem;border-bottom:1px solid var(--line); }
+  .page-heading h1 { line-height:1.6; }
+  .page-heading p { line-height:1.9;color:rgba(246,236,221,.65);max-width:50rem; }
+  .page-heading-actions { align-self:center; }
+  .table-wrap { border-radius:1rem;scrollbar-width:thin;scrollbar-color:rgba(232,180,90,.4) transparent; }
+  table.data thead th { padding-block:1rem;color:rgba(246,236,221,.75);background:#231c16;white-space:nowrap; }
+  table.data tbody td { padding-block:1rem; }
+  table.data tbody tr:nth-child(even) { background:rgba(255,255,255,.018); }
+  table.data tbody tr:hover { background:rgba(232,180,90,.065); }
+  .empty-state { border:1px dashed rgba(246,236,221,.15);border-radius:1.25rem;background:rgba(255,255,255,.018);margin:.75rem; }
+  .settings-overview { display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;margin-bottom:1.5rem;border:1px solid var(--line);border-radius:1.25rem;background:rgba(232,180,90,.035); }
+  .settings-overview-label { font-size:.67rem;color:var(--gold-soft);font-weight:700; }
+  .settings-workspace { display:grid;grid-template-columns:225px minmax(0,1fr);gap:1.25rem;align-items:start; }
+  .settings-navigation { padding:1rem;border:1px solid var(--line);border-radius:1.25rem;background:rgba(28,23,19,.95);position:sticky;top:1.25rem;min-width:0; }
+  .settings-nav-toggle { display:none; }
+  .settings-nav-heading { display:flex;flex-direction:column;gap:.4rem;margin-bottom:1.25rem; }
+  .settings-nav-heading b { font-size:.85rem; }.settings-nav-heading span { font-size:.68rem;color:rgba(246,236,221,.55); }
+  .settings-navigation .field { font-size:.76rem;padding:.65rem; }
+  .settings-section-links { display:flex;flex-direction:column;gap:.4rem;margin-block:1rem; }
+  .settings-section-link { display:flex;align-items:center;gap:.6rem;min-height:46px;border:1px solid transparent;border-radius:.85rem;padding:.6rem;color:rgba(246,236,221,.7);font-size:.76rem;text-decoration:none; }
+  .settings-section-link:hover { background:rgba(255,255,255,.045);color:var(--cream); }
+  .settings-section-link.is-active { background:rgba(232,180,90,.1);border-color:rgba(232,180,90,.25);color:var(--gold-soft);font-weight:700; }
+  .settings-section-icon { display:flex;flex-shrink:0; }.settings-section-number { margin-inline-start:auto;font-size:.65rem;opacity:.5; }
+  .settings-navigation>.btn { width:100%; }.settings-navigation>.hint { font-size:.65rem; }
+  .settings-content { min-width:0; }.settings-panel { scroll-margin-top:1.5rem; }.settings-panel:focus { outline:none; }
+  .settings-scope-note { padding:.75rem 1rem;border-inline-start:2px solid rgba(232,180,90,.55);border-radius:.5rem;background:rgba(232,180,90,.035);font-size:.72rem;line-height:2;color:rgba(246,236,221,.7); }
+  .settings-savebar { position:sticky;bottom:1rem;z-index:20;background:rgba(35,28,22,.97);box-shadow:0 -10px 35px -22px #000; }
+  .settings-savebar .hint { margin:0; }.has-unsaved-changes .settings-savebar { border-color:rgba(232,180,90,.6); }
+  .message-workflow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem; }
+  .message-workflow>div { padding:.8rem;border:1px solid var(--line);border-radius:1rem;font-size:.72rem;line-height:1.8;color:rgba(246,236,221,.7); }
+  .message-workflow b { color:var(--gold-soft);display:block;margin-bottom:.25rem; }
+  @media(min-width:1024px){.app-main>div:first-child { padding-top:2rem; }}
+  @media(max-width:1150px){.settings-workspace { grid-template-columns:190px minmax(0,1fr);gap:1rem; }}
+  @media(max-width:767px){
+    .settings-nav-toggle { display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;text-align:start;color:var(--gold-soft);font-size:.76rem;min-height:48px;background:none;border:0;cursor:pointer; }
+    .settings-nav-toggle small { display:block;font-size:.65rem;font-weight:400;color:rgba(246,236,221,.6);margin-bottom:.35rem; }
+    .settings-navigation.is-collapsed .settings-nav-content { display:none; }.settings-nav-content { margin-top:.75rem; }
+    .settings-workspace { display:block; }.settings-navigation { position:static;margin-bottom:1rem; }
+    .settings-section-links { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem; }
+    .settings-section-link { font-size:.75rem; }.settings-nav-heading { margin-bottom:.75rem; }.settings-nav-heading span { display:none; }
+    .settings-navigation input.field { font-size:16px; }
+    .settings-section-number { display:none; }.settings-overview { flex-wrap:wrap;padding:1rem; }
+    .settings-panel { scroll-margin-top:5.5rem; }.settings-savebar { bottom:calc(5.25rem + env(safe-area-inset-bottom));padding:.8rem; }
+    .settings-savebar .hint { font-size:.67rem; }.message-workflow { grid-template-columns:1fr; }
+    .message-workflow>div { padding:.7rem; }.message-workflow b { display:inline;margin-inline-end:.5rem; }
+    .page-heading-actions { align-self:stretch; }
+  }
   .scroll-shadow { mask-image: linear-gradient(to left, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 `;
 
@@ -358,7 +426,7 @@ export const CORE_JS = `
     var tone = type === 'error' ? 'toast-error' : type === 'success' ? 'toast-success' : 'toast-info';
     var mark = type === 'error' ? '!' : type === 'success' ? '✓' : 'i';
     var el = document.createElement('div');
-    el.className = 'toast ' + tone;
+    el.className = 'toast ' + tone;el.setAttribute('role',type==='error'?'alert':'status');
     el.innerHTML = '<span class="shrink-0 w-5 h-5 rounded-full border border-current opacity-70 flex items-center justify-center text-[11px] font-bold mt-0.5">' + mark + '</span><span class="flex-1">' + escapeHtml(message) + '</span>';
     host.appendChild(el);
     setTimeout(function () {
@@ -410,12 +478,13 @@ export const CORE_JS = `
   window.setLoading = function (button, loading, label) {
     if (!button) return;
     if (loading) {
-      button.dataset.original = button.innerHTML;
-      button.disabled = true;
-      button.innerHTML = '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent spin"></span>' + (label ? '<span>' + escapeHtml(label) + '</span>' : '');
-    } else {
-      button.disabled = false;
-      if (button.dataset.original) button.innerHTML = button.dataset.original;
+      if(button.dataset.loading==='true')return;
+      button.dataset.original=button.innerHTML;button.dataset.wasDisabled=String(button.disabled);button.dataset.loading='true';
+      button.disabled=true;button.setAttribute('aria-busy','true');
+      button.innerHTML='<span aria-hidden="true" class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent spin"></span><span>'+escapeHtml(label||button.textContent.trim()||'در حال انجام…')+'</span>';
+    } else if(button.dataset.loading==='true') {
+      button.innerHTML=button.dataset.original;button.disabled=button.dataset.wasDisabled==='true';button.removeAttribute('aria-busy');
+      delete button.dataset.original;delete button.dataset.wasDisabled;delete button.dataset.loading;
     }
   };
 
@@ -430,18 +499,14 @@ export const CORE_JS = `
   };
 
   window.copyText = async function (text, message) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(message || 'کپی شد.', 'success');
-    } catch (error) {
-      var area = document.createElement('textarea');
-      area.value = text;
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      area.remove();
-      toast(message || 'کپی شد.', 'success');
+    try { await navigator.clipboard.writeText(text); }
+    catch (error) {
+      var previous=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('aria-label','متن برای کپی');
+      area.style.cssText='position:fixed;inset:0;opacity:0;pointer-events:none';document.body.appendChild(area);area.select();
+      var copied=false;try{copied=document.execCommand('copy');}catch{}finally{area.remove();if(previous&&previous.focus)previous.focus();}
+      if(!copied){toast('کپی خودکار انجام نشد؛ متن را انتخاب و دستی کپی کنید.','error');return false;}
     }
+    toast(message||'کپی شد.','success');return true;
   };
 
   window.confirmAction = function (options) {
@@ -771,6 +836,7 @@ export function appShell(options: ShellOptions): string {
   const desktopNav = items
     .map(
       (item) => `
+        ${role==='admin'&&['dashboard','settings','sms','launch'].includes(item.key)?'<p class="nav-group-label">'+(({dashboard:'کارهای روزانه',settings:'مدیریت باشگاه',sms:'پیگیری و سوابق',launch:'سلامت و راه‌اندازی'} as Record<string,string>)[item.key]??'')+'</p>':''}
         <a href="${item.href}" aria-current="${active === item.key ? 'page' : 'false'}" class="nav-item ${active === item.key ? 'active' : ''}">
           ${icon(item.icon, 'w-[18px] h-[18px]')}
           <span>${item.label}</span>
@@ -802,7 +868,7 @@ export function appShell(options: ShellOptions): string {
   <div class="flex min-h-screen">
     ${
       showNav
-        ? `<aside class="hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
+        ? `<aside class="app-sidebar hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
             <div class="p-5 border-b border-white/10">
               <a href="/" class="app-brand flex items-center gap-3 group">
                 <div class="w-11 h-11 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:scale-105 transition">
@@ -1019,7 +1085,7 @@ export function pageHeader(options: {
   iconName?: string;
 }): string {
   const { title, subtitle = '', actions = '', iconName = 'sparkles' } = options;
-  return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+  return `<div class="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
     <div class="flex items-start gap-3">
       <div class="w-11 h-11 rounded-2xl bg-gold/12 border border-gold/25 text-gold flex items-center justify-center shrink-0">
         ${icon(iconName, 'w-5 h-5')}
@@ -1029,12 +1095,12 @@ export function pageHeader(options: {
         ${subtitle ? `<p class="text-[13px] text-cream/50 mt-1">${escapeHtml(subtitle)}</p>` : ''}
       </div>
     </div>
-    ${actions ? `<div class="flex items-center gap-2 flex-wrap">${actions}</div>` : ''}
+    ${actions ? `<div class="page-heading-actions flex items-center gap-2 flex-wrap">${actions}</div>` : ''}
   </div>`;
 }
 
 export function emptyState(options: { title: string; message: string; iconName?: string; action?: string }): string {
-  return `<div class="text-center py-14 px-6">
+  return `<div class="empty-state text-center py-14 px-6">
     <div class="w-16 h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-cream/30 mb-4">
       ${icon(options.iconName ?? 'sparkles', 'w-7 h-7')}
     </div>

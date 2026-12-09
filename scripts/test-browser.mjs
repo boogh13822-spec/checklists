@@ -38,7 +38,7 @@ try{
     const context=await browser.newContext({viewport:{width:1280,height:900},...options});if(cookie)await context.addCookies([{name:cookie.split('=')[0],value:cookie.slice(cookie.indexOf('=')+1),url:BASE}]);
     await context.route('**/*',r=>new URL(r.request().url()).origin===new URL(BASE).origin?r.continue():r.abort());
     await context.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent='.hidden{display:none!important}html{scroll-behavior:auto!important}*,*::before,*::after{animation:none!important;transition:none!important}';document.head.appendChild(s);}));
-    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));return page;
+    const page=await context.newPage();page.setDefaultNavigationTimeout(60000);page.on('pageerror',e=>errors.push(e.message));return page;
   }
   async function fillLogin(page){await page.locator('#phone').fill(process.env.ADMIN_PHONE||'09120000000');await page.locator('#password').fill(process.env.ADMIN_PASSWORD||'Admin@12345');}
   await test('login with legacy cookie URL has no old warning and real cookie login reaches dashboard',async()=>{
@@ -75,8 +75,32 @@ try{
     await staffPage.locator('#selected-list [data-inc]').first().click();assert((await staffPage.locator('#sum-total').innerText()).replace(/[,٬]/g,'').includes('۵۰۸۰۰'));await staffPage.locator('#selected-list [data-dec]').first().click();await staffPage.locator('#selected-list [data-rm]').last().click();assert.equal(await staffPage.locator('#selected-list [data-rm]').count(),3);
   });
   const adminPage=await pageFor(admin);
+  await test('v17 settings show one section with every original category reachable',async()=>{
+    await adminPage.goto(BASE+'/admin/settings');assert.equal(await adminPage.locator('.settings-panel:visible').count(),1);assert(await adminPage.locator('#general').isVisible());assert.equal(await adminPage.locator('[data-settings-link]').count(),9);await adminPage.locator('[data-settings-link="cash"]').click();assert(await adminPage.locator('#cash').isVisible());assert(!(await adminPage.locator('#general').isVisible()));
+  });
+  await test('v17 drafts survive section navigation and URL follows the selected section',async()=>{
+    await adminPage.locator('[data-settings-link="general"]').click();await adminPage.locator('#cafe_city').fill('پیش‌نویس بدون ذخیره');await adminPage.locator('[data-settings-link="points"]').click();await adminPage.locator('[data-settings-link="general"]').click();assert.equal(await adminPage.locator('#cafe_city').inputValue(),'پیش‌نویس بدون ذخیره');assert(new URL(adminPage.url()).hash==='#general');assert((await adminPage.locator('#settings-save-state').innerText()).includes('ذخیره‌نشده'));
+  });
+  await test('v17 section search normalizes Arabic letters and never marks data dirty',async()=>{
+    await adminPage.reload();await adminPage.locator('#settings-section-search').fill('شيفت');assert.equal(await adminPage.locator('[data-settings-link]:visible').count(),1);assert(await adminPage.locator('[data-settings-link="cash"]').isVisible());assert(!(await adminPage.locator('#settings-save-state').innerText()).includes('ذخیره‌نشده'));await adminPage.locator('#settings-section-search').fill('چیزی پیدا نشود');assert(await adminPage.locator('#settings-search-empty').isVisible());await adminPage.locator('#settings-section-search').fill('');
+  });
+  await test('v17 show-all and return to single section do not discard edits',async()=>{
+    await adminPage.locator('#settings-show-all').click();assert.equal(await adminPage.locator('.settings-panel:visible').count(),9);assert.equal(await adminPage.locator('#settings-show-all').getAttribute('aria-pressed'),'true');await adminPage.locator('#settings-show-all').click();assert.equal(await adminPage.locator('.settings-panel:visible').count(),1);
+  });
+  await test('v17 admin-message section has separate save controls and no misleading main save',async()=>{
+    await adminPage.locator('[data-settings-link="fallback"]').click();assert(!(await adminPage.locator('#save-settings').isVisible()));assert(!(await adminPage.locator('#settings-savebar').isVisible()));assert(await adminPage.locator('#fallback-save').isVisible());await adminPage.locator('[data-settings-link="general"]').click();assert(await adminPage.locator('#save-settings').isVisible());
+  });
+  await test('v17 deep links accept previous tab URLs and browser back restores a section',async()=>{
+    await adminPage.goto(BASE+'/admin/settings?tab=templates',{waitUntil:'domcontentloaded'});assert(await adminPage.locator('#templates').isVisible());await adminPage.locator('[data-settings-link="points"]').click();await adminPage.goBack();assert(await adminPage.locator('#templates').isVisible());await adminPage.goto(BASE+'/admin/settings#unknown');assert(await adminPage.locator('#general').isVisible());
+  });
+  await test('v17 repeated loading preserves original button label, disabled state and accessible status',async()=>{
+    const result=await adminPage.evaluate(()=>{const b=document.createElement('button');b.textContent='شروع';b.disabled=true;document.body.appendChild(b);setLoading(b,true);const busy=b.getAttribute('aria-busy');setLoading(b,true);setLoading(b,false);const out={text:b.textContent,disabled:b.disabled,busy,busyAfter:b.hasAttribute('aria-busy')};b.remove();return out;});assert.deepEqual(result,{text:'شروع',disabled:true,busy:'true',busyAfter:false});
+  });
+  await test('v17 denied clipboard does not show a false success or leave temporary fields',async()=>{
+    const copied=await adminPage.evaluate(async()=>{const original=document.execCommand;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied');}}});document.execCommand=()=>false;const before=document.querySelectorAll('textarea').length;const result=await copyText('متن تست');document.execCommand=original;return{result,count:document.querySelectorAll('textarea').length-before};});assert.deepEqual(copied,{result:false,count:0});assert((await adminPage.locator('#toast-host').innerText()).includes('کپی خودکار انجام نشد'));
+  });
   await test('admin menu editor pages 1000 items and searching preserves original row indices',async()=>{
-    await adminPage.goto(BASE+'/admin/settings');await adminPage.waitForSelector('[data-menu-name]');assert.equal(await adminPage.locator('[data-menu-name]').count(),50);await adminPage.locator('#menu-admin-more').click();assert.equal(await adminPage.locator('[data-menu-name]').count(),100);
+    await adminPage.goto(BASE+'/admin/settings#menu');await adminPage.waitForSelector('[data-menu-name]');assert.equal(await adminPage.locator('[data-menu-name]').count(),50);await adminPage.locator('#menu-admin-more').click();assert.equal(await adminPage.locator('[data-menu-name]').count(),100);
     await adminPage.locator('#menu-admin-search').fill('محصول آزمون 999');assert.equal(await adminPage.locator('[data-menu-name]').count(),1);assert.equal(await adminPage.locator('[data-menu-name]').getAttribute('data-menu-name'),'999');
   });
   // Messenger panel uses explicit fixtures: no real bot credential is saved or provider called.

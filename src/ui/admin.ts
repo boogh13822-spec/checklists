@@ -474,7 +474,7 @@ export function adminCustomersPage(input: {
           <span class="absolute right-3 top-1/2 -translate-y-1/2 text-cream/30">${icon('search', 'w-4 h-4')}</span>
           <input type="search" name="q" value="${escapeHtml(params.q ?? '')}" class="field !pr-10" placeholder="نام، شماره موبایل یا کد معرف…" />
         </div>
-        <select name="tier" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="tier" class="field sm:w-auto" onchange="this.form.submit()" aria-label="سطح مشتری">
           <option value="">همه سطح‌ها</option>
           ${['bronze', 'silver', 'gold', 'vip']
             .map(
@@ -483,13 +483,13 @@ export function adminCustomersPage(input: {
             )
             .join('')}
         </select>
-        <select name="status" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="status" class="field sm:w-auto" onchange="this.form.submit()" aria-label="وضعیت">
           <option value="">همه وضعیت‌ها</option>
           <option value="active" ${params.status === 'active' ? 'selected' : ''}>فعال</option>
           <option value="sleeping" ${params.status === 'sleeping' ? 'selected' : ''}>در خطر ریزش</option>
           <option value="no_visit" ${params.status === 'no_visit' ? 'selected' : ''}>بدون خرید</option>
         </select>
-        <select name="sort" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="sort" class="field sm:w-auto" onchange="this.form.submit()" aria-label="ترتیب نمایش">
           <option value="">آخرین خرید</option>
           <option value="points" ${params.sort === 'points' ? 'selected' : ''}>بیشترین امتیاز</option>
           <option value="created" ${params.sort === 'created' ? 'selected' : ''}>تازه‌ترین عضویت</option>
@@ -529,7 +529,7 @@ export function adminCustomersPage(input: {
     <div class="modal-panel glass-strong rounded-3xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold">مشتری جدید</h2>
-        <button type="button" id="close-add" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
+        <button type="button" id="close-add" aria-label="بستن پنجره" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
       </div>
       <form id="add-form" class="space-y-4">
         <div>
@@ -543,13 +543,13 @@ export function adminCustomersPage(input: {
         <div>
           <label class="flex gap-2 text-xs"><input id="add-birth-known" type="checkbox" /> تاریخ تولد معلوم است (اختیاری)</label>
           <div class="grid grid-cols-3 gap-2">
-            <select id="add-day" class="field"></select>
-            <select id="add-month" class="field">
+            <select id="add-day" class="field" aria-label="روز تولد مشتری"></select>
+            <select id="add-month" class="field" aria-label="ماه تولد مشتری">
               ${['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
                 .map((m, i) => `<option value="${i + 1}">${m}</option>`)
                 .join('')}
             </select>
-            <select id="add-year" class="field"></select>
+            <select id="add-year" class="field" aria-label="سال تولد مشتری"></select>
           </div>
         </div>
         <div><label class="label" for="add-nickname">لقب (اختیاری)</label><input id="add-nickname" class="field" maxlength="40" /></div>
@@ -716,13 +716,13 @@ export function adminCustomerDetailPage(input: {
           <div>
             <label class="flex gap-2 text-xs"><input id="e-birth-known" type="checkbox" ${user.birth_date ? 'checked' : ''} /> تاریخ تولد معلوم است (اختیاری)</label>
             <div class="grid grid-cols-3 gap-2">
-              <select id="e-day" class="field"></select>
-              <select id="e-month" class="field">
+              <select id="e-day" class="field" aria-label="روز تولد مشتری"></select>
+              <select id="e-month" class="field" aria-label="ماه تولد مشتری">
                 ${['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
                   .map((m, i) => `<option value="${i + 1}">${m}</option>`)
                   .join('')}
               </select>
-              <select id="e-year" class="field"></select>
+              <select id="e-year" class="field" aria-label="سال تولد مشتری"></select>
             </div>
           </div>
           <div class="flex justify-end">
@@ -848,7 +848,7 @@ export function adminCustomerDetailPage(input: {
     <div class="modal-panel glass-strong rounded-3xl max-w-sm w-full p-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-base font-bold">کد تخفیف جدید</h2>
-        <button type="button" id="close-coupon" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
+        <button type="button" id="close-coupon" aria-label="بستن پنجره" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon('close', 'w-4 h-4')}</button>
       </div>
       <div class="space-y-4">
         <div>
@@ -1073,22 +1073,22 @@ export function adminInvoicesPage(input: {
 
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">از تاریخ</span>
-          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="روز شروع بازه"></select>
+          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="ماه شروع بازه"></select>
+          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="سال شروع بازه"></select>
         </div>
 
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">تا تاریخ</span>
-          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="روز پایان بازه"></select>
+          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="ماه پایان بازه"></select>
+          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="سال پایان بازه"></select>
         </div>
 
         <button type="submit" class="btn btn-primary btn-sm">${icon('filter', 'w-4 h-4')} فیلتر</button>
       </div>
       <div class="grid sm:grid-cols-3 gap-2.5 mt-2.5">
-        <select name="payment" class="field !py-2 text-[12px]">
+        <select name="payment" class="field !py-2 text-[12px]" aria-label="روش پرداخت">
           <option value="">همهٔ روش‌های پرداخت</option>
           ${[
             { value: 'cash', label: 'نقدی' },
@@ -1103,12 +1103,12 @@ export function adminInvoicesPage(input: {
             )
             .join('')}
         </select>
-        <select name="status" class="field !py-2 text-[12px]">
+        <select name="status" class="field !py-2 text-[12px]" aria-label="وضعیت">
           <option value="all" ${!filters.status || filters.status === 'all' ? 'selected' : ''}>همهٔ وضعیت‌ها</option>
           <option value="valid" ${filters.status === 'valid' ? 'selected' : ''}>فقط معتبر</option>
           <option value="voided" ${filters.status === 'voided' ? 'selected' : ''}>فقط باطل‌شده</option>
         </select>
-        <select name="staff" class="field !py-2 text-[12px]">
+        <select name="staff" class="field !py-2 text-[12px]" aria-label="کارمند">
           <option value="">همهٔ صندوق‌دارها</option>
           ${staffOptions
             .map(

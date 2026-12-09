@@ -4311,6 +4311,7 @@ var BASE_STYLES = `
   input[type='number']::-webkit-outer-spin-button, input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   input[type='number'] { -moz-appearance: textfield; }
 
+  .modal-backdrop.hidden { display:none!important; }
   .modal-backdrop { position: fixed; inset: 0; background: rgba(5,3,2,.72); backdrop-filter: blur(6px); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 1rem; animation: fadeIn .2s ease; }
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .modal-panel { animation: modalIn .28s cubic-bezier(.2,.9,.3,1.15); }
@@ -4370,6 +4371,73 @@ var BASE_STYLES = `
   }
   @media(min-width:1024px){ .app-main { padding-bottom:2rem; } }
   @media(display-mode:standalone){ body { min-height:100dvh; } header { padding-top:env(safe-area-inset-top); } }
+  /* v17: quieter surfaces and consistent hierarchy, shared by every role. */
+  :root { color-scheme:dark; --surface:#1c1713; --surface-raised:#26201a; --line:rgba(246,236,221,.12); }
+  [hidden] { display:none!important; }
+  body { background-image:radial-gradient(1100px 600px at 95% -10%,rgba(232,180,90,.085),transparent 65%); }
+  .glass { background:linear-gradient(135deg,rgba(42,34,27,.72),rgba(28,23,19,.92));border-color:var(--line);box-shadow:0 8px 28px -24px #000; }
+  .field { background:rgba(10,8,6,.28);min-height:46px;border-color:rgba(246,236,221,.19); }
+  .field:hover:not(:disabled) { border-color:rgba(232,180,90,.4); }
+  .field::placeholder { color:rgba(246,236,221,.5); }
+  .label { color:rgba(246,236,221,.82);font-weight:600; }
+  .hint { color:rgba(246,236,221,.67);line-height:1.9;font-size:.78rem; }
+  :is([class~="text-cream/25"],[class~="text-cream/30"],[class~="text-cream/35"],[class~="text-cream/40"],[class~="text-cream/45"],[class~="text-cream/50"]) { color:rgba(246,236,221,.65); }
+  :is(a,button,summary,input,select,textarea):focus-visible { outline:2px solid var(--gold);outline-offset:4px; }
+  input[type=checkbox],input[type=radio] { accent-color:var(--gold); }
+  summary { line-height:1.8;list-style-position:inside; }
+  details[open]>summary { color:var(--gold-soft); }
+  .app-sidebar { background:rgba(21,16,12,.86); }
+  .nav-item { min-height:44px;margin-block:2px; }
+  .nav-item>svg { opacity:.75;flex-shrink:0; }
+  .nav-item.active { background:linear-gradient(90deg,rgba(232,180,90,.07),rgba(232,180,90,.16));font-weight:700; }
+  .nav-group-label { margin:1.1rem .8rem .45rem;font-size:.65rem;font-weight:700;color:rgba(246,236,221,.48); }
+  .page-heading { padding-bottom:1.25rem;border-bottom:1px solid var(--line); }
+  .page-heading h1 { line-height:1.6; }
+  .page-heading p { line-height:1.9;color:rgba(246,236,221,.65);max-width:50rem; }
+  .page-heading-actions { align-self:center; }
+  .table-wrap { border-radius:1rem;scrollbar-width:thin;scrollbar-color:rgba(232,180,90,.4) transparent; }
+  table.data thead th { padding-block:1rem;color:rgba(246,236,221,.75);background:#231c16;white-space:nowrap; }
+  table.data tbody td { padding-block:1rem; }
+  table.data tbody tr:nth-child(even) { background:rgba(255,255,255,.018); }
+  table.data tbody tr:hover { background:rgba(232,180,90,.065); }
+  .empty-state { border:1px dashed rgba(246,236,221,.15);border-radius:1.25rem;background:rgba(255,255,255,.018);margin:.75rem; }
+  .settings-overview { display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;margin-bottom:1.5rem;border:1px solid var(--line);border-radius:1.25rem;background:rgba(232,180,90,.035); }
+  .settings-overview-label { font-size:.67rem;color:var(--gold-soft);font-weight:700; }
+  .settings-workspace { display:grid;grid-template-columns:225px minmax(0,1fr);gap:1.25rem;align-items:start; }
+  .settings-navigation { padding:1rem;border:1px solid var(--line);border-radius:1.25rem;background:rgba(28,23,19,.95);position:sticky;top:1.25rem;min-width:0; }
+  .settings-nav-toggle { display:none; }
+  .settings-nav-heading { display:flex;flex-direction:column;gap:.4rem;margin-bottom:1.25rem; }
+  .settings-nav-heading b { font-size:.85rem; }.settings-nav-heading span { font-size:.68rem;color:rgba(246,236,221,.55); }
+  .settings-navigation .field { font-size:.76rem;padding:.65rem; }
+  .settings-section-links { display:flex;flex-direction:column;gap:.4rem;margin-block:1rem; }
+  .settings-section-link { display:flex;align-items:center;gap:.6rem;min-height:46px;border:1px solid transparent;border-radius:.85rem;padding:.6rem;color:rgba(246,236,221,.7);font-size:.76rem;text-decoration:none; }
+  .settings-section-link:hover { background:rgba(255,255,255,.045);color:var(--cream); }
+  .settings-section-link.is-active { background:rgba(232,180,90,.1);border-color:rgba(232,180,90,.25);color:var(--gold-soft);font-weight:700; }
+  .settings-section-icon { display:flex;flex-shrink:0; }.settings-section-number { margin-inline-start:auto;font-size:.65rem;opacity:.5; }
+  .settings-navigation>.btn { width:100%; }.settings-navigation>.hint { font-size:.65rem; }
+  .settings-content { min-width:0; }.settings-panel { scroll-margin-top:1.5rem; }.settings-panel:focus { outline:none; }
+  .settings-scope-note { padding:.75rem 1rem;border-inline-start:2px solid rgba(232,180,90,.55);border-radius:.5rem;background:rgba(232,180,90,.035);font-size:.72rem;line-height:2;color:rgba(246,236,221,.7); }
+  .settings-savebar { position:sticky;bottom:1rem;z-index:20;background:rgba(35,28,22,.97);box-shadow:0 -10px 35px -22px #000; }
+  .settings-savebar .hint { margin:0; }.has-unsaved-changes .settings-savebar { border-color:rgba(232,180,90,.6); }
+  .message-workflow { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem; }
+  .message-workflow>div { padding:.8rem;border:1px solid var(--line);border-radius:1rem;font-size:.72rem;line-height:1.8;color:rgba(246,236,221,.7); }
+  .message-workflow b { color:var(--gold-soft);display:block;margin-bottom:.25rem; }
+  @media(min-width:1024px){.app-main>div:first-child { padding-top:2rem; }}
+  @media(max-width:1150px){.settings-workspace { grid-template-columns:190px minmax(0,1fr);gap:1rem; }}
+  @media(max-width:767px){
+    .settings-nav-toggle { display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;text-align:start;color:var(--gold-soft);font-size:.76rem;min-height:48px;background:none;border:0;cursor:pointer; }
+    .settings-nav-toggle small { display:block;font-size:.65rem;font-weight:400;color:rgba(246,236,221,.6);margin-bottom:.35rem; }
+    .settings-navigation.is-collapsed .settings-nav-content { display:none; }.settings-nav-content { margin-top:.75rem; }
+    .settings-workspace { display:block; }.settings-navigation { position:static;margin-bottom:1rem; }
+    .settings-section-links { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem; }
+    .settings-section-link { font-size:.75rem; }.settings-nav-heading { margin-bottom:.75rem; }.settings-nav-heading span { display:none; }
+    .settings-navigation input.field { font-size:16px; }
+    .settings-section-number { display:none; }.settings-overview { flex-wrap:wrap;padding:1rem; }
+    .settings-panel { scroll-margin-top:5.5rem; }.settings-savebar { bottom:calc(5.25rem + env(safe-area-inset-bottom));padding:.8rem; }
+    .settings-savebar .hint { font-size:.67rem; }.message-workflow { grid-template-columns:1fr; }
+    .message-workflow>div { padding:.7rem; }.message-workflow b { display:inline;margin-inline-end:.5rem; }
+    .page-heading-actions { align-self:stretch; }
+  }
   .scroll-shadow { mask-image: linear-gradient(to left, transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 `;
 var CORE_JS = `
@@ -4419,7 +4487,7 @@ var CORE_JS = `
     var tone = type === 'error' ? 'toast-error' : type === 'success' ? 'toast-success' : 'toast-info';
     var mark = type === 'error' ? '!' : type === 'success' ? '\u2713' : 'i';
     var el = document.createElement('div');
-    el.className = 'toast ' + tone;
+    el.className = 'toast ' + tone;el.setAttribute('role',type==='error'?'alert':'status');
     el.innerHTML = '<span class="shrink-0 w-5 h-5 rounded-full border border-current opacity-70 flex items-center justify-center text-[11px] font-bold mt-0.5">' + mark + '</span><span class="flex-1">' + escapeHtml(message) + '</span>';
     host.appendChild(el);
     setTimeout(function () {
@@ -4471,12 +4539,13 @@ var CORE_JS = `
   window.setLoading = function (button, loading, label) {
     if (!button) return;
     if (loading) {
-      button.dataset.original = button.innerHTML;
-      button.disabled = true;
-      button.innerHTML = '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent spin"></span>' + (label ? '<span>' + escapeHtml(label) + '</span>' : '');
-    } else {
-      button.disabled = false;
-      if (button.dataset.original) button.innerHTML = button.dataset.original;
+      if(button.dataset.loading==='true')return;
+      button.dataset.original=button.innerHTML;button.dataset.wasDisabled=String(button.disabled);button.dataset.loading='true';
+      button.disabled=true;button.setAttribute('aria-busy','true');
+      button.innerHTML='<span aria-hidden="true" class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent spin"></span><span>'+escapeHtml(label||button.textContent.trim()||'\u062F\u0631 \u062D\u0627\u0644 \u0627\u0646\u062C\u0627\u0645\u2026')+'</span>';
+    } else if(button.dataset.loading==='true') {
+      button.innerHTML=button.dataset.original;button.disabled=button.dataset.wasDisabled==='true';button.removeAttribute('aria-busy');
+      delete button.dataset.original;delete button.dataset.wasDisabled;delete button.dataset.loading;
     }
   };
 
@@ -4491,18 +4560,14 @@ var CORE_JS = `
   };
 
   window.copyText = async function (text, message) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(message || '\u06A9\u067E\u06CC \u0634\u062F.', 'success');
-    } catch (error) {
-      var area = document.createElement('textarea');
-      area.value = text;
-      document.body.appendChild(area);
-      area.select();
-      document.execCommand('copy');
-      area.remove();
-      toast(message || '\u06A9\u067E\u06CC \u0634\u062F.', 'success');
+    try { await navigator.clipboard.writeText(text); }
+    catch (error) {
+      var previous=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('aria-label','\u0645\u062A\u0646 \u0628\u0631\u0627\u06CC \u06A9\u067E\u06CC');
+      area.style.cssText='position:fixed;inset:0;opacity:0;pointer-events:none';document.body.appendChild(area);area.select();
+      var copied=false;try{copied=document.execCommand('copy');}catch{}finally{area.remove();if(previous&&previous.focus)previous.focus();}
+      if(!copied){toast('\u06A9\u067E\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645 \u0646\u0634\u062F\u061B \u0645\u062A\u0646 \u0631\u0627 \u0627\u0646\u062A\u062E\u0627\u0628 \u0648 \u062F\u0633\u062A\u06CC \u06A9\u067E\u06CC \u06A9\u0646\u06CC\u062F.','error');return false;}
     }
+    toast(message||'\u06A9\u067E\u06CC \u0634\u062F.','success');return true;
   };
 
   window.confirmAction = function (options) {
@@ -4811,6 +4876,7 @@ function appShell(options) {
   const items = (NAV_ITEMS[role] ?? []).filter((item) => role !== "staff" || options.permissions === void 0 || item.key === "invoice" || item.key === "history" && options.permissions.includes("invoice.history") || item.key === "shift" && options.permissions.includes("shift.manage"));
   const desktopNav = items.map(
     (item) => `
+        ${role === "admin" && ["dashboard", "settings", "sms", "launch"].includes(item.key) ? '<p class="nav-group-label">' + ({ dashboard: "\u06A9\u0627\u0631\u0647\u0627\u06CC \u0631\u0648\u0632\u0627\u0646\u0647", settings: "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0628\u0627\u0634\u06AF\u0627\u0647", sms: "\u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0648 \u0633\u0648\u0627\u0628\u0642", launch: "\u0633\u0644\u0627\u0645\u062A \u0648 \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC" }[item.key] ?? "") + "</p>" : ""}
         <a href="${item.href}" aria-current="${active === item.key ? "page" : "false"}" class="nav-item ${active === item.key ? "active" : ""}">
           ${icon(item.icon, "w-[18px] h-[18px]")}
           <span>${item.label}</span>
@@ -4835,7 +4901,7 @@ function appShell(options) {
   <div id="toast-host" class="fixed z-[80] top-4 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 md:top-auto md:bottom-6 flex flex-col gap-2 items-center md:items-start pointer-events-none"></div>
 
   <div class="flex min-h-screen">
-    ${showNav ? `<aside class="hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
+    ${showNav ? `<aside class="app-sidebar hidden lg:flex w-[260px] shrink-0 flex-col border-e border-white/10 bg-black/25 backdrop-blur-xl sticky top-0 h-screen">
             <div class="p-5 border-b border-white/10">
               <a href="/" class="app-brand flex items-center gap-3 group">
                 <div class="w-11 h-11 rounded-2xl gold-bg text-coffee-950 flex items-center justify-center shadow-lg shadow-gold/20 group-hover:scale-105 transition">
@@ -5023,7 +5089,7 @@ function head(title, cafeName) {
 }
 function pageHeader(options) {
   const { title, subtitle = "", actions = "", iconName = "sparkles" } = options;
-  return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+  return `<div class="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
     <div class="flex items-start gap-3">
       <div class="w-11 h-11 rounded-2xl bg-gold/12 border border-gold/25 text-gold flex items-center justify-center shrink-0">
         ${icon(iconName, "w-5 h-5")}
@@ -5033,11 +5099,11 @@ function pageHeader(options) {
         ${subtitle ? `<p class="text-[13px] text-cream/50 mt-1">${escapeHtml(subtitle)}</p>` : ""}
       </div>
     </div>
-    ${actions ? `<div class="flex items-center gap-2 flex-wrap">${actions}</div>` : ""}
+    ${actions ? `<div class="page-heading-actions flex items-center gap-2 flex-wrap">${actions}</div>` : ""}
   </div>`;
 }
 function emptyState(options) {
-  return `<div class="text-center py-14 px-6">
+  return `<div class="empty-state text-center py-14 px-6">
     <div class="w-16 h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-cream/30 mb-4">
       ${icon(options.iconName ?? "sparkles", "w-7 h-7")}
     </div>
@@ -5072,22 +5138,8 @@ function errorPage(status, message, cafeName, options = {}) {
 init_broadcast_template();
 var fallbackPanel = `
 <section id="fallback" class="glass rounded-3xl p-4 sm:p-5 scroll-mt-24 space-y-4">
-  <div><h2 class="font-bold text-base">\u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC</h2>
-    <p class="hint">\u06F1. \u062F\u0631\u06CC\u0627\u0641\u062A \u062F\u0631 \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645  \u2190  \u06F2. \u06A9\u067E\u06CC \u0645\u062A\u0646 \u0648 \u0634\u0645\u0627\u0631\u0647  \u2190  \u06F3. \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0648 \u062B\u0628\u062A \u0627\u0646\u062C\u0627\u0645 \u06A9\u0627\u0631</p></div>
-  <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">\u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0628\u0647 \u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646</summary><div class="space-y-3 mt-3">
-    <p class="hint">\u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645\u060C \u0628\u062F\u0648\u0646 \u0634\u0631\u0637 \u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F. \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0648 \u062D\u0633\u0627\u0628\u200C\u0647\u0627\u06CC \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u06A9\u0646\u0627\u0631 \u06AF\u0630\u0627\u0634\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0631\u0648\u0634 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u0641\u0642\u0637 \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0627\u062F\u0645\u06CC\u0646 \u0627\u0633\u062A\u061B \u067E\u06CC\u0627\u0645\u06A9 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0648 \u0647\u0632\u06CC\u0646\u0647\u0654 sms.ir \u0646\u062F\u0627\u0631\u062F.</p>
-    <p id="bulk-audience" class="hint" role="status">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u2026</p>
-    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u061B \u0645\u062A\u063A\u06CC\u0631\u0647\u0627 \u0628\u0631\u0627\u06CC \u0647\u0631 \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u0627 \u062C\u0627\u06CC\u200C\u06AF\u0630\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} \u0639\u0632\u06CC\u0632\u060C \u062F\u0631 {cafe} \u0645\u0646\u062A\u0638\u0631 \u062F\u06CC\u062F\u0627\u0631\u062A \u0647\u0633\u062A\u06CC\u0645 \u2615"></textarea><p id="bulk-count" class="hint">\u06F0 / \u06F1\u06F5\u06F0\u06F0</p>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">\u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC\u061B \u0628\u0631\u0627\u06CC \u062F\u0631\u062C \u06A9\u0644\u06CC\u06A9 \u06A9\u0646\u06CC\u062F</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map((v) => `<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> \xB7 ${v.label}</button>`).join("")}</div><p class="hint mt-2">\u0646\u0645\u0648\u0646\u0647: {name} \u0639\u0632\u06CC\u0632\u060C \u0645\u0648\u062C\u0648\u062F\u06CC \u0627\u0645\u062A\u06CC\u0627\u0632\u062A \u062F\u0631 {cafe} \u0628\u0631\u0627\u0628\u0631 {points} \u0627\u0633\u062A\u061B \u0633\u0637\u062D: {tier}. \u0622\u06A9\u0648\u0644\u0627\u062F \u062A\u06A9\u06CC \u0648 {{name}} \u0647\u0631 \u062F\u0648 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. {weather} \u0648\u0636\u0639\u06CC\u062A \u0647\u0648\u0627\u060C {temp} \u062F\u0645\u0627\u06CC \u0633\u0627\u0646\u062A\u06CC\u200C\u06AF\u0631\u0627\u062F \u0648 {advice} \u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0645\u062A\u0646\u0627\u0633\u0628 \u0628\u0627 \u0647\u0648\u0627\u0633\u062A\u061B \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u062A\u0646\u0638\u06CC\u0645 \u0634\u0647\u0631 \u0648 \u06A9\u0644\u06CC\u062F OpenWeather. \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0647\u0646\u06AF\u0627\u0645 \u0634\u0631\u0648\u0639 \u062B\u0627\u0628\u062A \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u06A9\u0645\u06CC \u0645\u062A\u0641\u0627\u0648\u062A \u0628\u0627\u0634\u062F. \u0645\u062A\u063A\u06CC\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u06A9\u0648\u067E\u0646\u0650 \u0635\u0627\u062F\u0631\u0646\u0634\u062F\u0647 \u0645\u062B\u0644 {amount} \u06CC\u0627 {coupon} \u062F\u0631 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.</p></details>
-    <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0628\u0627 \u06CC\u06A9 \u0645\u0634\u062A\u0631\u06CC \u0648\u0627\u0642\u0639\u06CC</button>
-    <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u060C \u062A\u0645\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0647\u0633\u062A\u0646\u062F.</label>
-    <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> \u0645\u06CC\u200C\u062F\u0627\u0646\u0645 \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u062E\u0648\u062F\u0645 \u0628\u0627\u06CC\u062F \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0628\u0641\u0631\u0633\u062A\u0645.</label></fieldset>
-    <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">\u0634\u0631\u0648\u0639 / \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">\u06A9\u0646\u0627\u0631\u06AF\u0630\u0627\u0634\u062A\u0646 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0645\u0631\u0648\u0631\u06AF\u0631</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">\u062A\u0627\u0632\u0647\u200C\u0633\u0627\u0632\u06CC \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u06AF\u0627\u0646\u06CC</button></div>
-    <p id="bulk-preview-note" class="hint">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0646\u0645\u0648\u0646\u0647 \u0627\u0633\u062A\u061B \u0645\u0642\u0627\u062F\u06CC\u0631 \u0647\u0631 \u0645\u0634\u062A\u0631\u06CC \u0647\u0646\u06AF\u0627\u0645 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u062E\u0648\u0627\u0646\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0633\u0642\u0641 \u0645\u062A\u0646 \u0646\u0647\u0627\u06CC\u06CC \u06F2\u06F0\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0627\u0633\u062A.</p><pre id="bulk-preview-text" class="whitespace-pre-wrap break-words text-xs font-sans" role="status" aria-live="polite"></pre>
-    <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
-    <p class="hint">\u0645\u0647\u0644\u062A \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u06F7 \u0631\u0648\u0632 \u0627\u0633\u062A\u061B \u0645\u0634\u062A\u0631\u06CC\u0627\u0646\u0650 \u0628\u0639\u062F \u0627\u0632 \u0634\u0631\u0648\u0639 \u0648\u0627\u0631\u062F \u0622\u0646 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0627\u0645\u0644\u060C \u062A\u0623\u06CC\u06CC\u062F \u062A\u062D\u0648\u06CC\u0644 \u0646\u06CC\u0633\u062A. Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0628\u0627\u06CC\u062F \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F. \u0631\u0648\u06CC \u0645\u0631\u0648\u0631\u06AF\u0631 \u0645\u0634\u062A\u0631\u06A9 \u0645\u062A\u0646 \u062D\u0633\u0627\u0633 \u0646\u0646\u0648\u06CC\u0633\u06CC\u062F\u061B \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062A\u0639\u06CC\u06CC\u0646\u200C\u062A\u06A9\u0644\u06CC\u0641\u200C\u0646\u0634\u062F\u0647 \u062A\u0627 \u067E\u0627\u0633\u062E \u062F\u0631 \u0646\u0634\u0633\u062A \u0647\u0645\u06CC\u0646 \u0645\u0631\u0648\u0631\u06AF\u0631 \u0646\u06AF\u0647\u200C\u062F\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
-    <div id="bulk-list" class="space-y-2"></div>
-  </div></details>
+  <div><h2 class="font-bold text-base">\u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u060C \u0627\u0632 \u0635\u0641 \u062A\u0627 \u0627\u0631\u0633\u0627\u0644</h2><p class="hint">\u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0631\u0627 \u062F\u0631 \u0645\u0642\u0635\u062F \u062F\u0644\u062E\u0648\u0627\u0647 \u0628\u06AF\u06CC\u0631\u06CC\u062F \u0648 \u0627\u0631\u0633\u0627\u0644 \u0646\u0647\u0627\u06CC\u06CC \u0631\u0627 \u062B\u0628\u062A \u06A9\u0646\u06CC\u062F.</p></div>
+  <div class="message-workflow" aria-label="\u0645\u0631\u0627\u062D\u0644 \u0627\u0631\u0633\u0627\u0644"><div><b>\u06F1 \xB7 \u062F\u0631\u06CC\u0627\u0641\u062A</b>\u0645\u062A\u0646 \u0648 \u0634\u0645\u0627\u0631\u0647 \u062F\u0631 \u062A\u0644\u06AF\u0631\u0627\u0645 \u06CC\u0627 \u0628\u0644\u0647</div><div><b>\u06F2 \xB7 \u0627\u0631\u0633\u0627\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC</b>\u06A9\u067E\u06CC \u0648 \u0627\u0646\u062A\u0642\u0627\u0644 \u062F\u0633\u062A\u06CC \u062A\u0648\u0633\u0637 \u0634\u0645\u0627</div><div><b>\u06F3 \xB7 \u062B\u0628\u062A \u0627\u0646\u062C\u0627\u0645 \u06A9\u0627\u0631</b>\u0628\u0631\u0627\u06CC \u062C\u0644\u0648\u06AF\u06CC\u0631\u06CC \u0627\u0632 \u062F\u0648\u0628\u0627\u0631\u0647\u200C\u06A9\u0627\u0631\u06CC</div></div>
   <p id="fallback-state" class="rounded-xl bg-white/5 p-3 text-xs leading-6" role="status">\u062F\u0631 \u062D\u0627\u0644 \u062F\u0631\u06CC\u0627\u0641\u062A \u062A\u0646\u0638\u06CC\u0645\u0627\u062A\u2026</p>
     <div class="border-t border-white/10 pt-4 space-y-3">
     <div class="flex flex-wrap gap-3 items-center justify-between"><h3 class="font-bold text-sm">\u06A9\u0627\u0631\u0647\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC</h3>
@@ -5107,6 +5159,20 @@ var fallbackPanel = `
       <a href="/admin/fallback" class="btn btn-ghost btn-sm">\u0635\u0641\u062D\u0647 \u06A9\u0627\u0645\u0644 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647</a>
     </div>
   </div>
+  <details id="bulk-panel" class="rounded-2xl border border-amber-300/30 p-4"><summary class="font-bold cursor-pointer">\u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0628\u0647 \u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646</summary><div class="space-y-3 mt-3">
+    <p class="hint">\u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645\u060C \u0628\u062F\u0648\u0646 \u0634\u0631\u0637 \u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F. \u0634\u0645\u0627\u0631\u0647\u200C\u0647\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0648 \u062D\u0633\u0627\u0628\u200C\u0647\u0627\u06CC \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u06A9\u0646\u0627\u0631 \u06AF\u0630\u0627\u0634\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0631\u0648\u0634 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u0641\u0642\u0637 \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0627\u062F\u0645\u06CC\u0646 \u0627\u0633\u062A\u061B \u067E\u06CC\u0627\u0645\u06A9 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0648 \u0647\u0632\u06CC\u0646\u0647\u0654 sms.ir \u0646\u062F\u0627\u0631\u062F.</p>
+    <p id="bulk-audience" class="hint" role="status">\u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0631\u0633\u06CC \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u2026</p>
+    <fieldset id="bulk-fields" class="space-y-3"><label class="label" for="bulk-text">\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u061B \u0645\u062A\u063A\u06CC\u0631\u0647\u0627 \u0628\u0631\u0627\u06CC \u0647\u0631 \u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u0627 \u062C\u0627\u06CC\u200C\u06AF\u0630\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F</label><textarea id="bulk-text" class="field" maxlength="1500" rows="5" placeholder="{name} \u0639\u0632\u06CC\u0632\u060C \u062F\u0631 {cafe} \u0645\u0646\u062A\u0638\u0631 \u062F\u06CC\u062F\u0627\u0631\u062A \u0647\u0633\u062A\u06CC\u0645 \u2615"></textarea><p id="bulk-count" class="hint">\u06F0 / \u06F1\u06F5\u06F0\u06F0</p>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer text-xs">\u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC\u061B \u0628\u0631\u0627\u06CC \u062F\u0631\u062C \u06A9\u0644\u06CC\u06A9 \u06A9\u0646\u06CC\u062F</summary><div id="bulk-variables" class="flex flex-wrap gap-2 mt-2">${BROADCAST_VARIABLES.map((v) => `<button type="button" class="btn btn-ghost btn-sm" data-bulk-var="${v.key}" title="${v.label}"><bdi>{${v.key}}</bdi> \xB7 ${v.label}</button>`).join("")}</div><p class="hint mt-2">\u0646\u0645\u0648\u0646\u0647: {name} \u0639\u0632\u06CC\u0632\u060C \u0645\u0648\u062C\u0648\u062F\u06CC \u0627\u0645\u062A\u06CC\u0627\u0632\u062A \u062F\u0631 {cafe} \u0628\u0631\u0627\u0628\u0631 {points} \u0627\u0633\u062A\u061B \u0633\u0637\u062D: {tier}. \u0622\u06A9\u0648\u0644\u0627\u062F \u062A\u06A9\u06CC \u0648 {{name}} \u0647\u0631 \u062F\u0648 \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. {weather} \u0648\u0636\u0639\u06CC\u062A \u0647\u0648\u0627\u060C {temp} \u062F\u0645\u0627\u06CC \u0633\u0627\u0646\u062A\u06CC\u200C\u06AF\u0631\u0627\u062F \u0648 {advice} \u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0645\u062A\u0646\u0627\u0633\u0628 \u0628\u0627 \u0647\u0648\u0627\u0633\u062A\u061B \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u062A\u0646\u0638\u06CC\u0645 \u0634\u0647\u0631 \u0648 \u06A9\u0644\u06CC\u062F OpenWeather. \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0647\u0646\u06AF\u0627\u0645 \u0634\u0631\u0648\u0639 \u062B\u0627\u0628\u062A \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u06A9\u0645\u06CC \u0645\u062A\u0641\u0627\u0648\u062A \u0628\u0627\u0634\u062F. \u0645\u062A\u063A\u06CC\u0631 \u0641\u0627\u06A9\u062A\u0648\u0631 \u06CC\u0627 \u06A9\u0648\u067E\u0646\u0650 \u0635\u0627\u062F\u0631\u0646\u0634\u062F\u0647 \u0645\u062B\u0644 {amount} \u06CC\u0627 {coupon} \u062F\u0631 \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.</p></details>
+    <button id="bulk-preview" type="button" class="btn btn-ghost btn-sm">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0628\u0627 \u06CC\u06A9 \u0645\u0634\u062A\u0631\u06CC \u0648\u0627\u0642\u0639\u06CC</button>
+    <label class="flex gap-2 text-xs"><input id="bulk-audience-confirm" type="checkbox" /> \u0645\u062E\u0627\u0637\u0628\u0627\u0646\u060C \u062A\u0645\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0647\u0633\u062A\u0646\u062F.</label>
+    <label class="flex gap-2 text-xs"><input id="bulk-admin-confirm" type="checkbox" /> \u0645\u06CC\u200C\u062F\u0627\u0646\u0645 \u067E\u06CC\u0627\u0645 \u0628\u0631\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F \u0648 \u062E\u0648\u062F\u0645 \u0628\u0627\u06CC\u062F \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0628\u0641\u0631\u0633\u062A\u0645.</label></fieldset>
+    <div class="flex flex-wrap gap-2"><button id="bulk-start" type="button" class="btn btn-primary btn-sm">\u0634\u0631\u0648\u0639 / \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0647\u0645\u0627\u0646 \u062F\u0631\u062E\u0648\u0627\u0633\u062A</button><button id="bulk-reset" type="button" class="btn btn-ghost btn-sm">\u06A9\u0646\u0627\u0631\u06AF\u0630\u0627\u0634\u062A\u0646 \u067E\u06CC\u06AF\u06CC\u0631\u06CC \u0645\u0631\u0648\u0631\u06AF\u0631</button><button id="bulk-refresh" type="button" class="btn btn-ghost btn-sm">\u062A\u0627\u0632\u0647\u200C\u0633\u0627\u0632\u06CC \u0648\u0636\u0639\u06CC\u062A \u0647\u0645\u06AF\u0627\u0646\u06CC</button></div>
+    <p id="bulk-preview-note" class="hint">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u0646\u0645\u0648\u0646\u0647 \u0627\u0633\u062A\u061B \u0645\u0642\u0627\u062F\u06CC\u0631 \u0647\u0631 \u0645\u0634\u062A\u0631\u06CC \u0647\u0646\u06AF\u0627\u0645 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u062E\u0648\u0627\u0646\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0633\u0642\u0641 \u0645\u062A\u0646 \u0646\u0647\u0627\u06CC\u06CC \u06F2\u06F0\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0627\u0633\u062A.</p><pre id="bulk-preview-text" class="whitespace-pre-wrap break-words text-xs font-sans" role="status" aria-live="polite"></pre>
+    <p id="bulk-result" class="hint break-words" role="status" aria-live="polite"></p>
+    <p class="hint">\u0645\u0647\u0644\u062A \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u06F7 \u0631\u0648\u0632 \u0627\u0633\u062A\u061B \u0645\u0634\u062A\u0631\u06CC\u0627\u0646\u0650 \u0628\u0639\u062F \u0627\u0632 \u0634\u0631\u0648\u0639 \u0648\u0627\u0631\u062F \u0622\u0646 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0627\u0645\u0644\u060C \u062A\u0623\u06CC\u06CC\u062F \u062A\u062D\u0648\u06CC\u0644 \u0646\u06CC\u0633\u062A. Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0628\u0627\u06CC\u062F \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F. \u0631\u0648\u06CC \u0645\u0631\u0648\u0631\u06AF\u0631 \u0645\u0634\u062A\u0631\u06A9 \u0645\u062A\u0646 \u062D\u0633\u0627\u0633 \u0646\u0646\u0648\u06CC\u0633\u06CC\u062F\u061B \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062A\u0639\u06CC\u06CC\u0646\u200C\u062A\u06A9\u0644\u06CC\u0641\u200C\u0646\u0634\u062F\u0647 \u062A\u0627 \u067E\u0627\u0633\u062E \u062F\u0631 \u0646\u0634\u0633\u062A \u0647\u0645\u06CC\u0646 \u0645\u0631\u0648\u0631\u06AF\u0631 \u0646\u06AF\u0647\u200C\u062F\u0627\u0631\u06CC \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
+    <div id="bulk-list" class="space-y-2"></div>
+  </div></details>
   <details id="fallback-connection" open class="rounded-2xl border border-white/10 p-4"><summary class="font-bold cursor-pointer">\u0627\u062A\u0635\u0627\u0644 \u0648 \u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 (\u06CC\u06A9\u200C\u0628\u0627\u0631 \u062A\u0646\u0638\u06CC\u0645 \u06A9\u0646\u06CC\u062F)</summary><div class="space-y-4 mt-4">
   <label class="label" for="fallback-mode">\u0631\u0648\u0634 \u0627\u0631\u0633\u0627\u0644 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC</label>
   <select id="fallback-mode" class="field"><option value="admin">\u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC: \u0641\u0642\u0637 \u0628\u0647 \u0627\u062F\u0645\u06CC\u0646 \u062F\u0631 \u0628\u0644\u0647 \u0648 \u062A\u0644\u06AF\u0631\u0627\u0645\u061B \u0627\u0631\u0633\u0627\u0644 \u0646\u0647\u0627\u06CC\u06CC \u062F\u0633\u062A\u06CC</option><option value="sms">\u062D\u0627\u0644\u062A \u0642\u0628\u0644\u06CC: \u067E\u0646\u0644 \u067E\u06CC\u0627\u0645\u06A9 \u0628\u0627 \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646</option></select>
@@ -5363,7 +5429,7 @@ function adminFallbackPage(settings, userName) {
     role: "admin",
     userName,
     active: "messages",
-    body: `<div class="max-w-6xl mx-auto p-4 sm:p-6"><a href="/admin/settings" class="btn btn-ghost mb-4">\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A</a>${fallbackPanel}</div>`,
+    body: `<div class="max-w-6xl mx-auto p-4 sm:p-6">${pageHeader({ title: "\u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC", subtitle: "\u0635\u0641 \u06CC\u06A9\u067E\u0627\u0631\u0686\u0647\u0654 \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0628\u0644\u0647\u061B \u0627\u0631\u0633\u0627\u0644 \u0646\u0647\u0627\u06CC\u06CC \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0628\u0627 \u0634\u0645\u0627\u0633\u062A", iconName: "chat", actions: '<a href="/admin/settings#templates" class="btn btn-ghost btn-sm">\u0648\u06CC\u0631\u0627\u06CC\u0634 \u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627</a>' })}${fallbackPanel}</div>`,
     scripts: fallbackScripts,
     cafeName: settings.cafe_name
   });
@@ -12716,24 +12782,24 @@ function adminShiftsPage(input) {
       <div class="grid sm:grid-cols-4 gap-2.5">
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">\u0627\u0632</span>
-          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0631\u0648\u0632 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
+          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0645\u0627\u0647 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
+          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0633\u0627\u0644 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
         </div>
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">\u062A\u0627</span>
-          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0631\u0648\u0632 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
+          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0645\u0627\u0647 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
+          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0633\u0627\u0644 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
         </div>
-        <select name="staff" class="field !py-2 text-[12px]">
+        <select name="staff" class="field !py-2 text-[12px]" aria-label="\u06A9\u0627\u0631\u0645\u0646\u062F">
           <option value="">\u0647\u0645\u0647\u0654 \u06A9\u0627\u0631\u06A9\u0646\u0627\u0646</option>
           ${staffOptions.map(
     (member) => `<option value="${member.id}" ${filters.staffId === member.id ? "selected" : ""}>${escapeHtml(member.name)}</option>`
   ).join("")}
         </select>
         <div class="flex gap-2">
-          <select name="status" class="field !py-2 text-[12px] flex-1">
+          <select name="status" class="field !py-2 text-[12px] flex-1" aria-label="\u0648\u0636\u0639\u06CC\u062A">
             <option value="all" ${filters.status === "all" ? "selected" : ""}>\u0647\u0645\u0647</option>
             <option value="open" ${filters.status === "open" ? "selected" : ""}>\u0628\u0627\u0632</option>
             <option value="closed" ${filters.status === "closed" ? "selected" : ""}>\u0628\u0633\u062A\u0647</option>
@@ -13255,19 +13321,19 @@ function adminCustomersPage(input) {
           <span class="absolute right-3 top-1/2 -translate-y-1/2 text-cream/30">${icon("search", "w-4 h-4")}</span>
           <input type="search" name="q" value="${escapeHtml(params.q ?? "")}" class="field !pr-10" placeholder="\u0646\u0627\u0645\u060C \u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644 \u06CC\u0627 \u06A9\u062F \u0645\u0639\u0631\u0641\u2026" />
         </div>
-        <select name="tier" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="tier" class="field sm:w-auto" onchange="this.form.submit()" aria-label="\u0633\u0637\u062D \u0645\u0634\u062A\u0631\u06CC">
           <option value="">\u0647\u0645\u0647 \u0633\u0637\u062D\u200C\u0647\u0627</option>
           ${["bronze", "silver", "gold", "vip"].map(
     (tier) => `<option value="${tier}" ${params.tier === tier ? "selected" : ""}>${escapeHtml(tierLabel(tier, settings))}</option>`
   ).join("")}
         </select>
-        <select name="status" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="status" class="field sm:w-auto" onchange="this.form.submit()" aria-label="\u0648\u0636\u0639\u06CC\u062A">
           <option value="">\u0647\u0645\u0647 \u0648\u0636\u0639\u06CC\u062A\u200C\u0647\u0627</option>
           <option value="active" ${params.status === "active" ? "selected" : ""}>\u0641\u0639\u0627\u0644</option>
           <option value="sleeping" ${params.status === "sleeping" ? "selected" : ""}>\u062F\u0631 \u062E\u0637\u0631 \u0631\u06CC\u0632\u0634</option>
           <option value="no_visit" ${params.status === "no_visit" ? "selected" : ""}>\u0628\u062F\u0648\u0646 \u062E\u0631\u06CC\u062F</option>
         </select>
-        <select name="sort" class="field sm:w-auto" onchange="this.form.submit()">
+        <select name="sort" class="field sm:w-auto" onchange="this.form.submit()" aria-label="\u062A\u0631\u062A\u06CC\u0628 \u0646\u0645\u0627\u06CC\u0634">
           <option value="">\u0622\u062E\u0631\u06CC\u0646 \u062E\u0631\u06CC\u062F</option>
           <option value="points" ${params.sort === "points" ? "selected" : ""}>\u0628\u06CC\u0634\u062A\u0631\u06CC\u0646 \u0627\u0645\u062A\u06CC\u0627\u0632</option>
           <option value="created" ${params.sort === "created" ? "selected" : ""}>\u062A\u0627\u0632\u0647\u200C\u062A\u0631\u06CC\u0646 \u0639\u0636\u0648\u06CC\u062A</option>
@@ -13303,7 +13369,7 @@ function adminCustomersPage(input) {
     <div class="modal-panel glass-strong rounded-3xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold">\u0645\u0634\u062A\u0631\u06CC \u062C\u062F\u06CC\u062F</h2>
-        <button type="button" id="close-add" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
+        <button type="button" id="close-add" aria-label="\u0628\u0633\u062A\u0646 \u067E\u0646\u062C\u0631\u0647" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
       </div>
       <form id="add-form" class="space-y-4">
         <div>
@@ -13317,11 +13383,11 @@ function adminCustomersPage(input) {
         <div>
           <label class="flex gap-2 text-xs"><input id="add-birth-known" type="checkbox" /> \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0645\u0639\u0644\u0648\u0645 \u0627\u0633\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)</label>
           <div class="grid grid-cols-3 gap-2">
-            <select id="add-day" class="field"></select>
-            <select id="add-month" class="field">
+            <select id="add-day" class="field" aria-label="\u0631\u0648\u0632 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC"></select>
+            <select id="add-month" class="field" aria-label="\u0645\u0627\u0647 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC">
               ${["\u0641\u0631\u0648\u0631\u062F\u06CC\u0646", "\u0627\u0631\u062F\u06CC\u0628\u0647\u0634\u062A", "\u062E\u0631\u062F\u0627\u062F", "\u062A\u06CC\u0631", "\u0645\u0631\u062F\u0627\u062F", "\u0634\u0647\u0631\u06CC\u0648\u0631", "\u0645\u0647\u0631", "\u0622\u0628\u0627\u0646", "\u0622\u0630\u0631", "\u062F\u06CC", "\u0628\u0647\u0645\u0646", "\u0627\u0633\u0641\u0646\u062F"].map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}
             </select>
-            <select id="add-year" class="field"></select>
+            <select id="add-year" class="field" aria-label="\u0633\u0627\u0644 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC"></select>
           </div>
         </div>
         <div><label class="label" for="add-nickname">\u0644\u0642\u0628 (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)</label><input id="add-nickname" class="field" maxlength="40" /></div>
@@ -13466,11 +13532,11 @@ function adminCustomerDetailPage(input) {
           <div>
             <label class="flex gap-2 text-xs"><input id="e-birth-known" type="checkbox" ${user.birth_date ? "checked" : ""} /> \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0645\u0639\u0644\u0648\u0645 \u0627\u0633\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)</label>
             <div class="grid grid-cols-3 gap-2">
-              <select id="e-day" class="field"></select>
-              <select id="e-month" class="field">
+              <select id="e-day" class="field" aria-label="\u0631\u0648\u0632 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC"></select>
+              <select id="e-month" class="field" aria-label="\u0645\u0627\u0647 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC">
                 ${["\u0641\u0631\u0648\u0631\u062F\u06CC\u0646", "\u0627\u0631\u062F\u06CC\u0628\u0647\u0634\u062A", "\u062E\u0631\u062F\u0627\u062F", "\u062A\u06CC\u0631", "\u0645\u0631\u062F\u0627\u062F", "\u0634\u0647\u0631\u06CC\u0648\u0631", "\u0645\u0647\u0631", "\u0622\u0628\u0627\u0646", "\u0622\u0630\u0631", "\u062F\u06CC", "\u0628\u0647\u0645\u0646", "\u0627\u0633\u0641\u0646\u062F"].map((m, i) => `<option value="${i + 1}">${m}</option>`).join("")}
               </select>
-              <select id="e-year" class="field"></select>
+              <select id="e-year" class="field" aria-label="\u0633\u0627\u0644 \u062A\u0648\u0644\u062F \u0645\u0634\u062A\u0631\u06CC"></select>
             </div>
           </div>
           <div class="flex justify-end">
@@ -13573,7 +13639,7 @@ function adminCustomerDetailPage(input) {
     <div class="modal-panel glass-strong rounded-3xl max-w-sm w-full p-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-base font-bold">\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u062C\u062F\u06CC\u062F</h2>
-        <button type="button" id="close-coupon" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
+        <button type="button" id="close-coupon" aria-label="\u0628\u0633\u062A\u0646 \u067E\u0646\u062C\u0631\u0647" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
       </div>
       <div class="space-y-4">
         <div>
@@ -13776,22 +13842,22 @@ function adminInvoicesPage(input) {
 
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">\u0627\u0632 \u062A\u0627\u0631\u06CC\u062E</span>
-          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="from-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0631\u0648\u0632 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
+          <select id="from-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0645\u0627\u0647 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
+          <select id="from-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0633\u0627\u0644 \u0634\u0631\u0648\u0639 \u0628\u0627\u0632\u0647"></select>
         </div>
 
         <div class="flex items-center gap-1.5">
           <span class="text-[10px] text-cream/35 shrink-0">\u062A\u0627 \u062A\u0627\u0631\u06CC\u062E</span>
-          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
-          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]"></select>
+          <select id="to-day" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0631\u0648\u0632 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
+          <select id="to-month" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0645\u0627\u0647 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
+          <select id="to-year" class="field !w-auto !px-2 !py-1.5 text-[11px]" aria-label="\u0633\u0627\u0644 \u067E\u0627\u06CC\u0627\u0646 \u0628\u0627\u0632\u0647"></select>
         </div>
 
         <button type="submit" class="btn btn-primary btn-sm">${icon("filter", "w-4 h-4")} \u0641\u06CC\u0644\u062A\u0631</button>
       </div>
       <div class="grid sm:grid-cols-3 gap-2.5 mt-2.5">
-        <select name="payment" class="field !py-2 text-[12px]">
+        <select name="payment" class="field !py-2 text-[12px]" aria-label="\u0631\u0648\u0634 \u067E\u0631\u062F\u0627\u062E\u062A">
           <option value="">\u0647\u0645\u0647\u0654 \u0631\u0648\u0634\u200C\u0647\u0627\u06CC \u067E\u0631\u062F\u0627\u062E\u062A</option>
           ${[
     { value: "cash", label: "\u0646\u0642\u062F\u06CC" },
@@ -13803,12 +13869,12 @@ function adminInvoicesPage(input) {
     (option) => `<option value="${option.value}" ${filters.payment === option.value ? "selected" : ""}>${option.label}</option>`
   ).join("")}
         </select>
-        <select name="status" class="field !py-2 text-[12px]">
+        <select name="status" class="field !py-2 text-[12px]" aria-label="\u0648\u0636\u0639\u06CC\u062A">
           <option value="all" ${!filters.status || filters.status === "all" ? "selected" : ""}>\u0647\u0645\u0647\u0654 \u0648\u0636\u0639\u06CC\u062A\u200C\u0647\u0627</option>
           <option value="valid" ${filters.status === "valid" ? "selected" : ""}>\u0641\u0642\u0637 \u0645\u0639\u062A\u0628\u0631</option>
           <option value="voided" ${filters.status === "voided" ? "selected" : ""}>\u0641\u0642\u0637 \u0628\u0627\u0637\u0644\u200C\u0634\u062F\u0647</option>
         </select>
-        <select name="staff" class="field !py-2 text-[12px]">
+        <select name="staff" class="field !py-2 text-[12px]" aria-label="\u06A9\u0627\u0631\u0645\u0646\u062F">
           <option value="">\u0647\u0645\u0647\u0654 \u0635\u0646\u062F\u0648\u0642\u200C\u062F\u0627\u0631\u0647\u0627</option>
           ${staffOptions.map(
     (member) => `<option value="${member.id}" ${filters.staff === member.id ? "selected" : ""}>${escapeHtml(member.name)}</option>`
@@ -14409,13 +14475,102 @@ function csvCell(value) {
   return text;
 }
 
+// src/ui/settings-navigation.ts
+var SETTINGS_SECTIONS = [
+  { id: "general", title: "\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647", description: "\u0646\u0627\u0645 \u0648 \u0634\u0647\u0631 \u06A9\u0627\u0641\u0647\u061B \u0647\u0648\u06CC\u062A \u0628\u0627\u0634\u06AF\u0627\u0647 \u0634\u0645\u0627", icon: "coffee", keywords: "\u0646\u0627\u0645 \u0634\u0647\u0631 \u0647\u0648\u06CC\u062A \u0639\u0645\u0648\u0645\u06CC" },
+  { id: "points", title: "\u0627\u0645\u062A\u06CC\u0627\u0632 \u0648 \u0633\u0637\u062D\u200C\u0647\u0627", description: "\u0631\u0648\u0634 \u0627\u0645\u062A\u06CC\u0627\u0632\u062F\u0647\u06CC\u060C \u0633\u0637\u062D \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0648 \u067E\u0627\u062F\u0627\u0634 \u0645\u0639\u0631\u0641\u06CC", icon: "star", keywords: "\u0627\u0645\u062A\u06CC\u0627\u0632 \u0645\u0628\u0644\u063A \u0641\u0627\u06A9\u062A\u0648\u0631 \u062D\u0636\u0648\u0631 \u0633\u0637\u062D \u0645\u0639\u0631\u0641\u06CC" },
+  { id: "rewards", title: "\u0647\u062F\u06CC\u0647 \u0648 \u0639\u0636\u0648\u06CC\u062A", description: "\u062A\u0628\u062F\u06CC\u0644 \u0627\u0645\u062A\u06CC\u0627\u0632\u060C \u0648\u0631\u0648\u062F \u0645\u0634\u062A\u0631\u06CC \u0648 \u0647\u062F\u06CC\u0647\u0654 \u062A\u0648\u0644\u062F", icon: "gift", keywords: "\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC \u062A\u0648\u0644\u062F \u062A\u062E\u0641\u06CC\u0641 \u06A9\u0648\u067E\u0646 \u0648\u0631\u0648\u062F \u06A9\u062F" },
+  { id: "cash", title: "\u0635\u0646\u062F\u0648\u0642 \u0648 \u0634\u06CC\u0641\u062A", description: "\u0634\u0631\u0627\u06CC\u0637 \u0628\u0627\u0632\u0628\u0648\u062F\u0646 \u0635\u0646\u062F\u0648\u0642 \u0628\u0631\u0627\u06CC \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631 \u0646\u0642\u062F\u06CC", icon: "wallet", keywords: "\u0635\u0646\u062F\u0648\u0642 \u0634\u06CC\u0641\u062A \u0646\u0642\u062F \u062D\u0633\u0627\u0628" },
+  { id: "templates", title: "\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627", description: "\u0645\u062A\u0646 \u0648 \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC", icon: "chat", keywords: "\u0642\u0627\u0644\u0628 \u067E\u06CC\u0627\u0645\u06A9 \u062E\u0648\u0634 \u0622\u0645\u062F \u062A\u0648\u0644\u062F \u0645\u062A\u0646" },
+  { id: "automation", title: "\u0628\u0631\u0646\u0627\u0645\u0647\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631", description: "\u0648\u0636\u0639\u06CC\u062A \u0648 \u0627\u062C\u0631\u0627\u06CC \u06A9\u0646\u062A\u0631\u0644\u200C\u0634\u062F\u0647\u0654 \u06A9\u0627\u0631\u0647\u0627\u06CC \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC\u200C\u0634\u062F\u0647", icon: "refresh", keywords: "\u062C\u0627\u0628 \u06A9\u0631\u0648\u0646 cron \u062E\u0648\u062F\u06A9\u0627\u0631 \u06A9\u0645\u067E\u06CC\u0646" },
+  { id: "integrations", title: "\u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u06CC\u0633\u200C\u0647\u0627", description: "\u067E\u0646\u0644 \u067E\u06CC\u0627\u0645\u06A9 \u0648 \u0622\u0628\u200C\u0648\u0647\u0648\u0627\u061B \u06A9\u0644\u06CC\u062F\u0647\u0627 \u0648 \u0628\u0631\u0631\u0633\u06CC \u0627\u062A\u0635\u0627\u0644", icon: "key", keywords: "sms sms.ir api \u06A9\u0644\u06CC\u062F \u067E\u06CC\u0627\u0645\u06A9 \u0622\u0628 \u0647\u0648\u0627" },
+  { id: "fallback", title: "\u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0628\u0644\u0647", description: "\u0645\u0642\u0635\u062F \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u060C \u0627\u0648\u0644\u0648\u06CC\u062A\u200C\u0647\u0627 \u0648 \u06A9\u0627\u0631\u0647\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC\u061B \u0630\u062E\u06CC\u0631\u0647\u0654 \u062C\u062F\u0627\u06AF\u0627\u0646\u0647", icon: "chat", keywords: "\u0627\u062F\u0645\u06CC\u0646 \u0628\u0627\u062A \u0631\u0628\u0627\u062A \u0627\u0631\u0633\u0627\u0644 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u067E\u06CC\u0627\u0645 \u0635\u0641 \u0645\u0642\u0635\u062F" },
+  { id: "menu", title: "\u0645\u0646\u0648\u06CC \u06A9\u0627\u0641\u0647", description: "\u0645\u062D\u0635\u0648\u0644\u200C\u0647\u0627\u060C \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u0648 \u0642\u06CC\u0645\u062A\u200C\u0647\u0627\u06CC \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631", icon: "receipt", keywords: "\u0645\u0646\u0648 \u06A9\u0627\u0644\u0627 \u0645\u062D\u0635\u0648\u0644 \u0642\u06CC\u0645\u062A \u062F\u0633\u062A\u0647" }
+];
+var settingsNavigation = `<nav id="settings-navigation" class="settings-navigation" aria-label="\u0628\u062E\u0634\u200C\u0647\u0627\u06CC \u062A\u0646\u0638\u06CC\u0645\u0627\u062A">
+  <button id="settings-nav-toggle" type="button" class="settings-nav-toggle" aria-expanded="false" aria-controls="settings-nav-content"><span><small>\u0628\u062E\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A</small><b id="settings-current-label">\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647</b></span><span>\u062A\u063A\u06CC\u06CC\u0631 \u0628\u062E\u0634 \u2193</span></button>
+  <div id="settings-nav-content" class="settings-nav-content">
+  <div class="settings-nav-heading"><b>\u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u062A\u0646\u0638\u06CC\u0645\u0627\u062A</b><span>\u0647\u0631 \u0628\u0627\u0631\u060C \u06CC\u06A9 \u0628\u062E\u0634 \u0631\u0648\u0634\u0646 \u0648 \u0633\u0627\u062F\u0647</span></div>
+  <label class="label" for="settings-section-search">\u067E\u06CC\u062F\u0627\u06A9\u0631\u062F\u0646 \u0628\u062E\u0634</label>
+  <input id="settings-section-search" class="field" type="search" placeholder="\u0645\u062B\u0644\u0627\u064B \u062A\u0648\u0644\u062F\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u060C \u0645\u0646\u0648\u2026" autocomplete="off" aria-controls="settings-section-links" />
+  <div id="settings-section-links" class="settings-section-links">${SETTINGS_SECTIONS.map((s, i) => `<a id="settings-link-${s.id}" data-settings-link="${s.id}" data-settings-keywords="${s.keywords}" href="#${s.id}" title="${s.description}" class="settings-section-link" aria-controls="${s.id}"><span class="settings-section-icon">${icon(s.icon, "w-4 h-4")}</span><span>${s.title}</span><span class="settings-section-number">${String(i + 1).replace(/\d/g, (d) => "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9"[+d])}</span></a>`).join("")}</div>
+  <p id="settings-search-empty" class="hint" role="status" hidden>\u0628\u062E\u0634\u06CC \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F\u061B \u0648\u0627\u0698\u0647\u0654 \u062F\u06CC\u06AF\u0631\u06CC \u0627\u0645\u062A\u062D\u0627\u0646 \u06A9\u0646\u06CC\u062F.</p>
+  <button id="settings-show-all" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">\u0646\u0645\u0627\u06CC\u0634 \u0647\u0645\u0647\u0654 \u0628\u062E\u0634\u200C\u0647\u0627</button>
+  <p class="hint">\u062C\u0627\u0628\u0647\u200C\u062C\u0627\u06CC\u06CC \u0628\u06CC\u0646 \u0628\u062E\u0634\u200C\u0647\u0627\u060C \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0634\u0645\u0627 \u0631\u0627 \u067E\u0627\u06A9 \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F.</p>
+  </div>
+</nav>`;
+var settingsNavigationScripts = String.raw`
+(function(){
+  var root=document.getElementById('settings-editor'),nav=document.getElementById('settings-navigation');
+  if(!root||!nav)return;nav.classList.add('is-collapsed');
+  var links=Array.from(nav.querySelectorAll('[data-settings-link]'));
+  var panels=links.map(function(link){return document.getElementById(link.dataset.settingsLink);});
+  var allButton=document.getElementById('settings-show-all'),search=document.getElementById('settings-section-search');
+  var active='general',showAll=false,toggle=document.getElementById('settings-nav-toggle');
+  toggle.addEventListener('click',function(){var collapsed=nav.classList.toggle('is-collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));});
+  function sectionFromURL(){
+    var hash='';try{hash=decodeURIComponent(location.hash.slice(1));}catch{}
+    var query=new URLSearchParams(location.search).get('tab');
+    if(query==='messages')query='fallback';
+    return links.some(function(a){return a.dataset.settingsLink===hash;})?hash:links.some(function(a){return a.dataset.settingsLink===query;})?query:'general';
+  }
+  function normalized(value){return value.replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200e\u200f]/g,' ').replace(/\s+/g,' ').trim().toLowerCase();}
+  function filter(){
+    var query=normalized(search.value),count=0;
+    links.forEach(function(link){var match=!query||normalized(link.textContent+' '+link.dataset.settingsKeywords).includes(query);link.hidden=!match;if(match)count++;});
+    document.getElementById('settings-search-empty').hidden=count!==0;
+  }
+  function choose(id,updateURL,focus){
+    if(!links.some(function(link){return link.dataset.settingsLink===id;}))return;
+    active=id;
+    panels.forEach(function(panel){if(!panel)return;panel.hidden=!showAll&&panel.id!==active;panel.classList.add('settings-panel');});
+    links.forEach(function(link){var selected=link.dataset.settingsLink===active;link.classList.toggle('is-active',selected);if(selected)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
+    allButton.setAttribute('aria-pressed',String(showAll));allButton.textContent=showAll?'نمایش یک بخش در هر بار':'نمایش همهٔ بخش‌ها';
+    root.dataset.settingsSection=active;
+    document.getElementById('settings-current-label').textContent=showAll?'همهٔ بخش‌ها':links.find(function(link){return link.dataset.settingsLink===active;}).querySelector('span:nth-child(2)').textContent;
+    if(focus){nav.classList.add('is-collapsed');toggle.setAttribute('aria-expanded','false');}
+    var separate=active==='fallback'&&!showAll;
+    ['save-settings','settings-savebar'].forEach(function(key){var node=document.getElementById(key);if(node)node.hidden=separate;});
+    if(updateURL){var url=new URL(location.href);url.hash=id;url.searchParams.delete('tab');try{history.pushState(null,'',url.pathname+url.search+url.hash);}catch{}}
+    if(focus){var panel=document.getElementById(active);if(panel){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'auto'});}}
+    document.dispatchEvent(new CustomEvent('settings-section-change',{detail:{section:active,all:showAll}}));
+  }
+  links.forEach(function(link){link.addEventListener('click',function(event){if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;event.preventDefault();choose(link.dataset.settingsLink,true,true);});});
+  allButton.addEventListener('click',function(){showAll=!showAll;choose(active,false,false);});
+  search.addEventListener('input',filter);
+  window.addEventListener('hashchange',function(){choose(sectionFromURL(),false,false);});
+  window.addEventListener('popstate',function(){choose(sectionFromURL(),false,false);});
+  // Failed native validation must not try to focus a control inside a hidden section.
+  root.addEventListener('invalid',function(event){var section=event.target.closest('.settings-panel');if(section)choose(section.id,false,false);},true);
+  document.addEventListener('settings-reveal-field',function(event){var field=document.getElementById(event.detail);if(!field)return;var panel=field.closest('.settings-panel');if(panel)choose(panel.id,true,false);for(var p=field.parentElement;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.focus();field.scrollIntoView({block:'center',behavior:'auto'});});
+  choose(sectionFromURL(),false,false);
+})();`;
+
+// src/lib/sms-length.ts
+function estimateSmsSegments(text) {
+  const basic = `@\xA3$\xA5\xE8\xE9\xF9\xEC\xF2\xC7
+\xD8\xF8\r\xC5\xE5\u0394_\u03A6\u0393\u039B\u03A9\u03A0\u03A8\u03A3\u0398\u039E\xC6\xE6\xDF\xC9 !"#\xA4%&'()*+,-./0123456789:;<=>?\xA1ABCDEFGHIJKLMNOPQRSTUVWXYZ\xC4\xD6\xD1\xDC\xA7\xBFabcdefghijklmnopqrstuvwxyz\xE4\xF6\xF1\xFC\xE0`;
+  const extension = "\f^{}\\[~]|\u20AC";
+  let units = 0, gsm = true;
+  for (const character of text) {
+    if (basic.includes(character)) units++;
+    else if (extension.includes(character)) units += 2;
+    else {
+      gsm = false;
+      break;
+    }
+  }
+  if (!gsm) return Math.max(1, text.length <= 70 ? 1 : Math.ceil(text.length / 67));
+  return Math.max(1, units <= 160 ? 1 : Math.ceil(units / 153));
+}
+
 // src/ui/adminManage.ts
 init_settings();
 init_utils();
 var TEMPLATE_META = [
   {
     key: "welcome",
-    title: "\u067E\u06CC\u0627\u0645\u06A9 \u062E\u0648\u0634\u200C\u0622\u0645\u062F\u06AF\u0648\u06CC\u06CC",
+    title: "\u067E\u06CC\u0627\u0645 \u062E\u0648\u0634\u200C\u0622\u0645\u062F\u06AF\u0648\u06CC\u06CC",
     iconName: "sparkles",
     description: "\u0628\u0644\u0627\u0641\u0627\u0635\u0644\u0647 \u067E\u0633 \u0627\u0632 \u062B\u0628\u062A\u200C\u0646\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC \u0627\u0631\u0633\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u062F.",
     vars: ["name", "cafe", "referral_code"],
@@ -14518,6 +14673,7 @@ function adminSettingsPage(input) {
       (variable) => `<button type="button" data-var="{${variable}}" data-target="tpl-${meta.key}" class="badge tone-muted hover:!text-gold hover:border-gold/40 transition font-mono !text-[10px]" dir="ltr">{${variable}}</button>`
     ).join("")}
         </div>
+        <label class="label" for="tpl-${meta.key}">\u0645\u062A\u0646 ${meta.title}</label>
         <textarea id="tpl-${meta.key}" rows="4" maxlength="1000" class="field text-[12.5px] leading-8" spellcheck="false">${escapeHtml(value)}</textarea>
         <div class="mt-2 rounded-xl bg-black/25 border border-white/5 p-3">
           <div class="text-[9.5px] text-cream/30 mb-1">\u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634</div>
@@ -14530,28 +14686,16 @@ function adminSettingsPage(input) {
   <div id="settings-editor" class="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
     ${pageHeader({
     title: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0634\u06AF\u0627\u0647",
-    subtitle: "\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u06A9\u200C\u0647\u0627\u060C \u0646\u0633\u0628\u062A \u0627\u0645\u062A\u06CC\u0627\u0632\u062F\u0647\u06CC\u060C \u0645\u0646\u0648 \u0648 \u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u06CC\u0633\u200C\u0647\u0627",
+    subtitle: "\u0647\u0645\u0647\u200C\u0686\u06CC\u0632 \u0628\u0631\u0627\u06CC \u0627\u062F\u0627\u0631\u0647\u0654 \u0628\u0627\u0634\u06AF\u0627\u0647\u061B \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC\u200C\u0634\u062F\u0647 \u0648 \u062F\u0631 \u062F\u0633\u062A\u0631\u0633",
     iconName: "settings",
     actions: `<button type="button" id="save-settings" class="btn btn-primary btn-sm">${icon("check", "w-4 h-4")} \u0630\u062E\u06CC\u0631\u0647 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A</button>`
   })}
 
-    <div class="glass rounded-2xl p-4 mb-4"><p id="settings-save-state" class="hint" role="status" aria-live="polite">\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647\u200C\u0627\u06CC \u0646\u062F\u0627\u0631\u06CC\u062F.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p><p class="hint">\u0630\u062E\u06CC\u0631\u0647\u0654 \u0627\u0635\u0644\u06CC\u060C \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u0647\u0627\u060C \u0642\u0627\u0644\u0628\u200C\u0647\u0627 \u0648 \u0645\u0646\u0648 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F\u061B \u0628\u062E\u0634 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646 \u062F\u06A9\u0645\u0647\u0654 \u0630\u062E\u06CC\u0631\u0647\u0654 \u062C\u062F\u0627 \u062F\u0627\u0631\u062F.</p><a href="/admin/launch" class="btn btn-ghost btn-sm mt-2">\u0631\u0627\u0647\u0646\u0645\u0627\u06CC \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0628\u0631\u0631\u0633\u06CC \u0627\u0646\u062A\u0634\u0627\u0631</a></div>
-    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-5">
-      ${[
-    { href: "#general", label: "\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647", iconName: "coffee" },
-    { href: "#points", label: "\u0627\u0645\u062A\u06CC\u0627\u0632 \u0648 \u0633\u0637\u062D", iconName: "star" },
-    { href: "#rewards", label: "\u0628\u0627\u0634\u06AF\u0627\u0647 \u0645\u0634\u062A\u0631\u06CC", iconName: "gift" },
-    { href: "#templates", label: "\u0642\u0627\u0644\u0628 \u067E\u06CC\u0627\u0645\u06A9", iconName: "chat" },
-    { href: "#automation", label: "\u062C\u0627\u0628\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631", iconName: "refresh" },
-    { href: "#integrations", label: "\u0627\u062A\u0635\u0627\u0644 \u0633\u0631\u0648\u06CC\u0633\u200C\u0647\u0627", iconName: "key" },
-    { href: "#fallback", label: "\u0627\u0631\u0633\u0627\u0644 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646", iconName: "chat" },
-    { href: "#menu", label: "\u0645\u0646\u0648\u06CC \u06A9\u0627\u0641\u0647", iconName: "receipt" }
-  ].map(
-    (item) => `<a href="${item.href}" class="btn btn-ghost btn-sm shrink-0">${icon(item.iconName, "w-3.5 h-3.5")} ${item.label}</a>`
-  ).join("")}
-    </div>
-
-    <div class="space-y-5">
+    <div class="settings-overview"><div><span class="settings-overview-label">\u0641\u0636\u0627\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0628\u0627\u0634\u06AF\u0627\u0647</span><p id="settings-save-state" class="hint" role="status" aria-live="polite">\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647\u200C\u0627\u06CC \u0646\u062F\u0627\u0631\u06CC\u062F.</p><p id="settings-save-error" class="hint text-rose-200" role="alert"></p></div><a href="/admin/launch" class="btn btn-ghost btn-sm">${icon("shield", "w-4 h-4")} \u0628\u0631\u0631\u0633\u06CC \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC</a></div>
+    <div class="settings-workspace">
+    ${settingsNavigation}
+    <div class="settings-content space-y-5">
+      <p class="settings-scope-note">\u0630\u062E\u06CC\u0631\u0647\u0654 \u0627\u0635\u0644\u06CC \u0634\u0627\u0645\u0644 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u06A9\u0627\u0641\u0647\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u0647\u0627\u060C \u0647\u062F\u06CC\u0647\u200C\u0647\u0627\u060C \u0645\u062A\u0646\u200C\u0647\u0627 \u0648 \u0645\u0646\u0648 \u0627\u0633\u062A. \xAB\u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0628\u0644\u0647\xBB \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0648 \u062F\u06A9\u0645\u0647\u0654 \u0630\u062E\u06CC\u0631\u0647\u0654 \u062C\u062F\u0627 \u062F\u0627\u0631\u062F.</p>
 
       <!-- General -->
       <section id="general" class="glass rounded-3xl overflow-hidden scroll-mt-24">
@@ -14715,11 +14859,11 @@ function adminSettingsPage(input) {
       <section id="templates" class="space-y-3 scroll-mt-24">
         <div class="glass rounded-3xl px-5 py-4 flex items-center gap-2">
           <span class="w-8 h-8 rounded-xl bg-gold/10 border border-gold/20 text-gold flex items-center justify-center">${icon("chat", "w-4 h-4")}</span>
-          <h2 class="font-bold text-sm">\u0642\u0627\u0644\u0628\u200C\u0647\u0627\u06CC \u067E\u06CC\u0627\u0645\u06A9</h2>
+          <h2 class="font-bold text-sm">\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC</h2>
           <span class="badge tone-muted me-auto">${toPersianDigits(smsToday.sent)} \u0627\u0631\u0633\u0627\u0644 \u0645\u0648\u0641\u0642 \u0627\u0645\u0631\u0648\u0632</span>
         </div>
         <div class="grid lg:grid-cols-2 gap-3">
-          <button id="templates-suggest" type="button" class="btn btn-ghost btn-sm">\u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0645\u062A\u0646\u200C\u0647\u0627\u06CC \u0635\u0645\u06CC\u0645\u06CC \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC</button><p class="hint">\u0642\u0627\u0644\u0628 \u0633\u0641\u0627\u0631\u0634\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0639\u0648\u0636 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u0647\u0627 \u0631\u0627 \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u06A9\u0646\u06CC\u062F \u0648 \u0633\u067E\u0633 \u0630\u062E\u06CC\u0631\u0647\u0654 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F\u061B \u0648\u0639\u062F\u0647\u0654 \u062A\u062E\u0641\u06CC\u0641 \u0628\u062F\u0648\u0646 \u06A9\u0648\u067E\u0646 \u0648\u0627\u0642\u0639\u06CC \u0646\u0646\u0648\u06CC\u0633\u06CC\u062F.</p>
+          <button id="templates-suggest" type="button" class="btn btn-ghost btn-sm">\u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0627\u0632 \u0645\u062A\u0646\u200C\u0647\u0627\u06CC \u0635\u0645\u06CC\u0645\u06CC \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC</button><p class="hint">\u062A\u0639\u062F\u0627\u062F \u0628\u062E\u0634 \u067E\u06CC\u0627\u0645\u06A9\u060C \u0628\u0631\u0622\u0648\u0631\u062F \u0627\u0633\u062A \u0648 \u062F\u0631 \u062A\u0644\u06AF\u0631\u0627\u0645/\u0628\u0644\u0647 \u06A9\u0627\u0631\u0628\u0631\u062F \u062A\u0639\u0631\u0641\u0647\u200C\u0627\u06CC \u0646\u062F\u0627\u0631\u062F. \u0642\u0627\u0644\u0628 \u0633\u0641\u0627\u0631\u0634\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0639\u0648\u0636 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u0647\u0627 \u0631\u0627 \u067E\u06CC\u0634\u200C\u0646\u0645\u0627\u06CC\u0634 \u06A9\u0646\u06CC\u062F \u0648 \u0633\u067E\u0633 \u0630\u062E\u06CC\u0631\u0647\u0654 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F\u061B \u0648\u0639\u062F\u0647\u0654 \u062A\u062E\u0641\u06CC\u0641 \u0628\u062F\u0648\u0646 \u06A9\u0648\u067E\u0646 \u0648\u0627\u0642\u0639\u06CC \u0646\u0646\u0648\u06CC\u0633\u06CC\u062F.</p>
           ${templateCards}
         </div>
       </section>
@@ -14803,7 +14947,7 @@ function adminSettingsPage(input) {
             <div class="flex gap-2">
               <input id="sms_api_key" type="password" dir="ltr" class="field text-left font-mono" value="" autocomplete="off"
                 placeholder="${hasSmsKey ? "\u06A9\u0644\u06CC\u062F \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647 \u0627\u0633\u062A \u2014 \u0628\u0631\u0627\u06CC \u062A\u063A\u06CC\u06CC\u0631\u060C \u0645\u0642\u062F\u0627\u0631 \u062C\u062F\u06CC\u062F \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F" : "\u06A9\u0644\u06CC\u062F API \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F"}" />
-              <button type="button" data-reveal="sms_api_key" class="btn btn-ghost btn-sm shrink-0">${icon("search", "w-4 h-4")}</button>
+              <button type="button" data-reveal="sms_api_key" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u06CC\u0627 \u067E\u0646\u0647\u0627\u0646\u200C\u06A9\u0631\u062F\u0646 \u06A9\u0644\u06CC\u062F \u067E\u06CC\u0627\u0645\u06A9" aria-pressed="false" class="btn btn-ghost btn-sm shrink-0">${icon("search", "w-4 h-4")}</button>
             </div>
             <div class="flex items-center justify-between gap-2 mt-2">
               <p class="hint !mt-0">
@@ -14820,7 +14964,7 @@ function adminSettingsPage(input) {
             <div class="flex gap-2">
               <input id="weather_api_key" type="password" dir="ltr" class="field text-left font-mono" value="" autocomplete="off"
                 placeholder="${hasWeatherKey ? "\u06A9\u0644\u06CC\u062F \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647 \u0627\u0633\u062A \u2014 \u0628\u0631\u0627\u06CC \u062A\u063A\u06CC\u06CC\u0631\u060C \u0645\u0642\u062F\u0627\u0631 \u062C\u062F\u06CC\u062F \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F" : "\u06A9\u0644\u06CC\u062F API \u0631\u0627 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F"}" />
-              <button type="button" data-reveal="weather_api_key" class="btn btn-ghost btn-sm shrink-0">${icon("search", "w-4 h-4")}</button>
+              <button type="button" data-reveal="weather_api_key" aria-label="\u0646\u0645\u0627\u06CC\u0634 \u06CC\u0627 \u067E\u0646\u0647\u0627\u0646\u200C\u06A9\u0631\u062F\u0646 \u06A9\u0644\u06CC\u062F \u0622\u0628\u200C\u0648\u0647\u0648\u0627" aria-pressed="false" class="btn btn-ghost btn-sm shrink-0">${icon("search", "w-4 h-4")}</button>
             </div>
             <div class="flex items-center justify-between gap-2 mt-2">
               <p class="hint !mt-0">\u062F\u0631\u06CC\u0627\u0641\u062A \u06A9\u0644\u06CC\u062F \u0627\u0632 openweathermap.org \u2014 \u067E\u0644\u0646 \u0631\u0627\u06CC\u06AF\u0627\u0646 \u06A9\u0627\u0641\u06CC \u0627\u0633\u062A.</p>
@@ -14861,10 +15005,11 @@ function adminSettingsPage(input) {
         </div>
       </section>
 
-      <div class="flex items-center justify-between gap-3 glass rounded-2xl p-4">
-        <p class="text-[10.5px] text-cream/40 leading-5">\u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0628\u0644\u0627\u0641\u0627\u0635\u0644\u0647 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647 \u0631\u0648\u06CC \u0635\u0641\u062D\u0647 \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u067E\u06CC\u0627\u0645\u06A9\u200C\u0647\u0627\u06CC \u0628\u0639\u062F\u06CC \u0627\u0639\u0645\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
+      <div id="settings-savebar" class="settings-savebar flex items-center justify-between gap-3 glass rounded-2xl p-4">
+        <p id="settings-save-state-bottom" class="hint" role="status" aria-live="polite">\u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0628\u0644\u0627\u0641\u0627\u0635\u0644\u0647 \u067E\u0633 \u0627\u0632 \u0630\u062E\u06CC\u0631\u0647 \u0631\u0648\u06CC \u0635\u0641\u062D\u0647 \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u067E\u06CC\u0627\u0645\u06A9\u200C\u0647\u0627\u06CC \u0628\u0639\u062F\u06CC \u0627\u0639\u0645\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u062F.</p>
         <button type="button" id="save-settings-bottom" class="btn btn-primary btn-sm shrink-0">${icon("check", "w-4 h-4")} \u0630\u062E\u06CC\u0631\u0647</button>
       </div>
+    </div>
     </div>
   </div>
   `;
@@ -14881,20 +15026,15 @@ function adminSettingsPage(input) {
   )};
     var menuItems = ${jsonForScript(menu)};
     var settingsRevision=${jsonForScript(input.revision ?? "initial")},saving=false,baseline='';
-    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
+    function fields(){return Array.from(document.querySelectorAll('#settings-editor input,#settings-editor select,#settings-editor textarea')).filter(function(el){return !el.closest('#fallback')&&!el.closest('#settings-navigation')&&!el.hasAttribute('data-menu-name')&&!el.hasAttribute('data-menu-price')&&!el.hasAttribute('data-menu-cat')&&el.id!=='menu-admin-search';});}
     function draft(){return JSON.stringify({fields:fields().map(function(el){return [el.id||el.name,el.type==='checkbox'||el.type==='radio'?el.checked:el.value];}),menu:menuItems});}
-    function savedState(){document.getElementById('settings-save-state').textContent=saving?'\u062F\u0631 \u062D\u0627\u0644 \u0630\u062E\u06CC\u0631\u0647\u061B \u0644\u0637\u0641\u0627\u064B \u0635\u0628\u0631 \u06A9\u0646\u06CC\u062F\u2026':draft()!==baseline?'\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647 \u062F\u0627\u0631\u06CC\u062F\u061B \u0628\u0631\u0627\u06CC \u0627\u0639\u0645\u0627\u0644\u060C \u0630\u062E\u06CC\u0631\u0647 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F.':'\u0647\u0645\u0647\u0654 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0627\u06CC\u0646 \u0641\u0631\u0645 \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647\u200C\u0627\u0646\u062F.';}
+    function savedState(){var changed=draft()!==baseline;var text=saving?'\u062F\u0631 \u062D\u0627\u0644 \u0630\u062E\u06CC\u0631\u0647\u061B \u0644\u0637\u0641\u0627\u064B \u0635\u0628\u0631 \u06A9\u0646\u06CC\u062F\u2026':changed?'\u062A\u063A\u06CC\u06CC\u0631 \u0630\u062E\u06CC\u0631\u0647\u200C\u0646\u0634\u062F\u0647 \u062F\u0627\u0631\u06CC\u062F\u061B \u0628\u0631\u0627\u06CC \u0627\u0639\u0645\u0627\u0644\u060C \u0630\u062E\u06CC\u0631\u0647 \u0631\u0627 \u0628\u0632\u0646\u06CC\u062F.':'\u0647\u0645\u0647\u0654 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A \u0627\u06CC\u0646 \u0641\u0631\u0645 \u0630\u062E\u06CC\u0631\u0647 \u0634\u062F\u0647\u200C\u0627\u0646\u062F.';['settings-save-state','settings-save-state-bottom'].forEach(function(id){var node=document.getElementById(id);if(node)node.textContent=text;});document.getElementById('settings-editor').classList.toggle('has-unsaved-changes',changed);}
     window.addEventListener('beforeunload',function(event){if(draft()!==baseline){event.preventDefault();event.returnValue='';}});
     document.getElementById('settings-editor').addEventListener('input',function(){setTimeout(savedState,0);});
     document.getElementById('settings-editor').addEventListener('change',function(){setTimeout(savedState,0);});
     document.getElementById('settings-editor').addEventListener('click',function(){setTimeout(savedState,0);});
 
-    function smsParts(text) {
-      var len = text.length;
-      var persian = /[\\u0600-\\u06FF]/.test(text);
-      var per = persian ? 70 : 160;
-      return Math.max(1, Math.ceil(len / per));
-    }
+    var smsParts = ${estimateSmsSegments.toString()};
 
     function renderTemplateStats(key) {
       var area = document.getElementById('tpl-' + key);
@@ -14929,7 +15069,9 @@ function adminSettingsPage(input) {
       var start = target.selectionStart || 0;
       var end = target.selectionEnd || 0;
       var value = target.value;
-      target.value = value.slice(0, start) + chip.dataset.var + value.slice(end);
+      var next=value.slice(0,start)+chip.dataset.var+value.slice(end);
+      if(target.maxLength>0&&next.length>target.maxLength){toast('\u0645\u062A\u0646 \u0628\u0647 \u0633\u0642\u0641 \u0645\u062C\u0627\u0632 \u0631\u0633\u06CC\u062F\u0647\u061B \u0627\u0628\u062A\u062F\u0627 \u06A9\u0645\u06CC \u06A9\u0648\u062A\u0627\u0647\u0634 \u06A9\u0646\u06CC\u062F.','error');return;}
+      target.value=next;target.dispatchEvent(new Event('input',{bubbles:true}));
       target.focus();
       var pos = start + chip.dataset.var.length;
       try { target.setSelectionRange(pos, pos); } catch (e) {}
@@ -14939,7 +15081,7 @@ function adminSettingsPage(input) {
     document.querySelectorAll('[data-reveal]').forEach(function (button) {
       button.addEventListener('click', function () {
         var input = document.getElementById(button.dataset.reveal);
-        input.type = input.type === 'password' ? 'text' : 'password';
+        input.type = input.type === 'password' ? 'text' : 'password';button.setAttribute('aria-pressed',String(input.type==='text'));
       });
     });
 
@@ -15173,7 +15315,7 @@ function adminSettingsPage(input) {
     userName,
     active: "settings",
     body,
-    scripts: scripts + fallbackScripts,
+    scripts: scripts + fallbackScripts + settingsNavigationScripts,
     cafeName: settings.cafe_name
   });
 }
@@ -15256,29 +15398,29 @@ function adminStaffPage(input) {
     <div class="modal-panel glass-strong rounded-3xl max-w-md w-full p-6">
       <div class="flex items-center justify-between mb-5">
         <h2 class="text-lg font-bold">\u06A9\u0627\u0631\u0645\u0646\u062F \u062C\u062F\u06CC\u062F</h2>
-        <button type="button" id="close-staff" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
+        <button type="button" id="close-staff" aria-label="\u0628\u0633\u062A\u0646 \u067E\u0646\u062C\u0631\u0647" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
       </div>
       <form id="staff-form" class="space-y-4">
         <div>
-          <label class="label">\u0646\u0627\u0645</label>
+          <label class="label" for="s-name">\u0646\u0627\u0645</label>
           <input id="s-name" type="text" class="field" maxlength="60" required />
         </div>
         <div>
-          <label class="label">\u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644</label>
+          <label class="label" for="s-phone">\u0634\u0645\u0627\u0631\u0647 \u0645\u0648\u0628\u0627\u06CC\u0644</label>
           <input id="s-phone" type="tel" dir="ltr" class="field text-left tracking-wider" maxlength="13" placeholder="09xxxxxxxxx" required />
         </div>
         <div>
-          <label class="label">\u0646\u0642\u0634</label>
+          <label class="label" for="s-role">\u0646\u0642\u0634</label>
           <select id="s-role" class="field">
             <option value="staff">\u06A9\u0627\u0631\u0645\u0646\u062F (\u0641\u0642\u0637 \u062B\u0628\u062A \u0641\u0627\u06A9\u062A\u0648\u0631)</option>
             <option value="admin">\u0627\u062F\u0645\u06CC\u0646 (\u062F\u0633\u062A\u0631\u0633\u06CC \u06A9\u0627\u0645\u0644)</option>
           </select>
         </div>
         <div>
-          <label class="label">\u0631\u0645\u0632 \u0639\u0628\u0648\u0631</label>
+          <label class="label" for="s-password">\u0631\u0645\u0632 \u0639\u0628\u0648\u0631</label>
           <div class="flex gap-2">
             <input id="s-password" type="text" dir="ltr" class="field text-left font-mono" minlength="8" maxlength="72" required />
-            <button type="button" id="gen-pass" class="btn btn-ghost btn-sm shrink-0">${icon("refresh", "w-4 h-4")}</button>
+            <button type="button" id="gen-pass" aria-label="\u0633\u0627\u062E\u062A \u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u062A\u0635\u0627\u062F\u0641\u06CC" class="btn btn-ghost btn-sm shrink-0">${icon("refresh", "w-4 h-4")}</button>
           </div>
           <p class="hint">\u0631\u0645\u0632 \u0631\u0627 \u0628\u0647 \u06A9\u0627\u0631\u0645\u0646\u062F \u0627\u0637\u0644\u0627\u0639 \u062F\u0647\u06CC\u062F\u061B \u0628\u0639\u062F\u0627\u064B \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u062A\u063A\u06CC\u06CC\u0631 \u062F\u0647\u062F.</p>
         </div>
@@ -15612,7 +15754,7 @@ function adminCouponsPage(input) {
     <div class="modal-panel glass-strong rounded-3xl max-w-sm w-full p-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-base font-bold">\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u062C\u062F\u06CC\u062F</h2>
-        <button type="button" id="close-coupon" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
+        <button type="button" id="close-coupon" aria-label="\u0628\u0633\u062A\u0646 \u067E\u0646\u062C\u0631\u0647" class="w-8 h-8 rounded-lg text-cream/40 hover:text-cream hover:bg-white/5 flex items-center justify-center">${icon("close", "w-4 h-4")}</button>
       </div>
       <div class="space-y-4">
         <div>
@@ -16123,7 +16265,7 @@ function adminLogsPage(input) {
 
     <form method="get" action="/admin/logs" class="glass rounded-2xl p-4 mb-4">
       <div class="grid sm:grid-cols-[1fr_1fr_auto] gap-2.5">
-        <select name="action" class="field">
+        <select name="action" class="field" aria-label="\u0646\u0648\u0639 \u0627\u0642\u062F\u0627\u0645">
           <option value="">\u0647\u0645\u0647\u0654 \u0627\u0642\u062F\u0627\u0645\u200C\u0647\u0627</option>
           ${actionOptions}
         </select>
@@ -16206,7 +16348,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "admin-release-v16";
+var APP_BUILD = "admin-release-v17";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
