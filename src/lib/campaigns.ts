@@ -1,3 +1,4 @@
+import {isDisabledJob,disabledJobResult} from './automation-policy';
 import {prepareBirthday} from './birthday';
 /** Resumable admin-only campaign preparation. No customer SMS and no uncertain replay. */
 import type {AppSettings, Bindings, UserRow} from '../types';
@@ -27,6 +28,7 @@ export async function ensureTodayBirthdayCampaign(env:Bindings):Promise<boolean>
   return true;
 }
 export async function startAdminCampaign(env:Bindings,settings:AppSettings,job:Campaign):Promise<JobResult>{
+  if(isDisabledJob(job))return disabledJobResult(job);
   const day=todayISO();
   const existing=await env.DB.prepare('SELECT * FROM campaign_progress WHERE job=?').bind(job).first<Progress>();
   if(!existing || existing.day!==day){
@@ -46,8 +48,9 @@ export async function startAdminCampaign(env:Bindings,settings:AppSettings,job:C
 }
 /** Returns false only if no resumable work exists. At most three recipient writes per invocation. */
 export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:AppSettings):Promise<boolean>{
+  if(only&&isDisabledJob(only))return false;
   const now=Date.now(),owner=crypto.randomUUID();
-  const candidate=await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only?'AND job=?':''} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`)
+  const candidate=await env.DB.prepare(`SELECT * FROM campaign_progress WHERE job='birthday' AND status IN ('running','paused') AND until_ms<=? ${only?'AND job=?':''} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`)
     .bind(now,...(only?[only]:[])).first<Progress>();
   if(!candidate)return false;
   if(candidate.day!==todayISO()){
@@ -61,7 +64,7 @@ export async function resumeAdminCampaign(env:Bindings,only?:Campaign,provided?:
   let cursor=row.cursor,queued=0,scanned=0,attempts=0,failed=false,more=false;const churnIds:number[]=[];
   try{
     const {loadSettings}=await import('./settings');const settings=provided??await loadSettings(env,true);
-    const users=await env.DB.prepare(`SELECT u.*,(SELECT COUNT(*) FROM invoices i WHERE i.user_id=u.id AND i.voided_at IS NULL) AS visits FROM users u
+    const users=await env.DB.prepare(`SELECT u.*,0 AS visits FROM users u
       WHERE u.id>? AND u.role='customer' AND u.is_active=1 AND u.sms_opt_in=1 ORDER BY u.id LIMIT 50`).bind(cursor).all<UserRow&{visits:number}>();
     const today=todayJalali();
     for(const user of users.results??[]){

@@ -1,3 +1,4 @@
+import {isActiveCron} from './lib/automation-policy';
 import {prepareBirthday} from './lib/birthday';
 import { personnelRole, can, LEGACY_STAFF_PERMISSIONS, validatePermissions, type StaffPermission } from './lib/permissions';
 import { customerSearchText, customerSearchPattern } from './lib/db';
@@ -141,7 +142,7 @@ import { adminLogsCsv, adminLogsPage, adminReportsPage, reportsCsv } from './ui/
  * ========================================================================== */
 
 const app = new Hono<AppEnv>();
-const APP_BUILD = 'admin-release-v17';
+const APP_BUILD = 'admin-release-v18';
 
 /**
  * منطقه‌ی زمانی از متغیر محیطی TZ_NAME (پیش‌فرض Asia/Tehran).
@@ -3092,6 +3093,7 @@ async function scheduled(
   env: Bindings,
   ctx: ExecutionContext
 ): Promise<void> {
+  if(!isActiveCron(controller.cron))return;
   if (!(await schemaStatus(env.DB)).ready) { console.warn('CRON_PAUSED_SCHEMA_UPGRADE_REQUIRED'); return; }
   if (controller.cron === '* * * * *') {
     const minute=new Date(controller.scheduledTime).getUTCMinutes();

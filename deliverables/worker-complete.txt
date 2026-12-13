@@ -13,6 +13,25 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/lib/automation-policy.ts
+function isDisabledJob(job) {
+  return ["weather", "churn", "monthly"].includes(job);
+}
+function disabledJobResult(job) {
+  return { job, ok: false, sent: 0, queued: 0, failed: 0, skipped: 0, message: "AUTOMATION_DISABLED: \u0627\u0631\u0633\u0627\u0644 \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC\u200C\u0634\u062F\u0647\u0654 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0641\u0642\u0637 \u062A\u0648\u0644\u062F \u0648 \u062E\u0648\u0634\u200C\u0622\u0645\u062F\u06AF\u0648\u06CC\u06CC \u0641\u0639\u0627\u0644\u200C\u0627\u0646\u062F." };
+}
+function isDisabledAutomaticMessage(type, reason) {
+  return !["manual", "test"].includes(reason) && ["weather", "churn", "admin"].includes(type);
+}
+function isActiveCron(cron) {
+  return ["* * * * *", "30 4 * * *", "0 * * * *"].includes(cron.trim().replace(/\s+/g, " "));
+}
+var init_automation_policy = __esm({
+  "src/lib/automation-policy.ts"() {
+    "use strict";
+  }
+});
+
 // src/lib/crypto.ts
 function bytesToBase64(bytes) {
   let binary = "";
@@ -122,8 +141,8 @@ var init_message_routing = __esm({
       { key: "invoice", label: "\u0631\u0633\u06CC\u062F \u062E\u0631\u06CC\u062F \u0645\u0634\u062A\u0631\u06CC" },
       { key: "referral", label: "\u067E\u0627\u062F\u0627\u0634 \u0645\u0639\u0631\u0641\u06CC" },
       { key: "redeem", label: "\u062A\u0628\u062F\u06CC\u0644 \u0627\u0645\u062A\u06CC\u0627\u0632" },
-      { key: "churn", label: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631" },
-      { key: "weather", label: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627" },
+      { key: "churn", label: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631 \xB7 \u062E\u0648\u062F\u06A9\u0627\u0631 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644" },
+      { key: "weather", label: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627 \xB7 \u062E\u0648\u062F\u06A9\u0627\u0631 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644" },
       { key: "broadcast", label: "\u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC" },
       { key: "report_invoice", label: "\u06AF\u0632\u0627\u0631\u0634 \u0645\u062F\u06CC\u0631\u06CC\u062A\u06CC \u0641\u0627\u06A9\u062A\u0648\u0631" },
       { key: "report_action", label: "\u06AF\u0632\u0627\u0631\u0634 \u0639\u0645\u0644\u06CC\u0627\u062A" },
@@ -998,7 +1017,7 @@ async function saveFallbackConfig(env, body) {
     await encryptionKey(env);
     if (!channels.length) throw new Error("\u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F.");
   }
-  if (deliveryMode === "admin") for (const type of MESSAGE_TYPES.filter((t) => !t.key.startsWith("report_"))) {
+  if (deliveryMode === "admin") for (const type of MESSAGE_TYPES.filter((t) => !t.key.startsWith("report_") && !isDisabledJob(t.key))) {
     if (!channels.some((c) => channelAllows(c, type.key))) throw Error("\u0628\u0631\u0627\u06CC \xAB" + type.label + "\xBB \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u0645\u0642\u0635\u062F \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F \u062A\u0627 \u067E\u06CC\u0627\u0645 \u0645\u0634\u062A\u0631\u06CC \u0628\u06CC\u200C\u0635\u062F\u0627 \u062D\u0630\u0641 \u0646\u0634\u0648\u062F.");
   }
   await env.DB.batch([
@@ -1031,6 +1050,7 @@ function smsPanelActive(env, settings) {
   return !!(key || settings.sms_api_key).trim() && (settings.sms_provider !== "smsir" || !!(env.SMS_SENDER || settings.sms_sender).trim());
 }
 async function enqueueFallback(env, params, reason, testChannel) {
+  if (isDisabledAutomaticMessage(params.type, reason)) return [];
   const config = await loadFallbackConfig(env);
   if (reason === "admin_handoff" ? config.deliveryMode !== "admin" : params.type === "report_error" ? config.notifyErrors === false : reason === "event" ? !config.notifyEnabled || (params.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && reason !== "test" && reason !== "manual") return [];
   const phone = normalizePhone(params.phone);
@@ -1119,8 +1139,8 @@ async function processFallbackQueue(env, maintenance = false) {
     await env.DB.prepare(`UPDATE fallback_jobs SET payload='' WHERE type='otp' AND payload!='' AND expires_at<=?`).bind(now).run();
     await env.DB.prepare(`UPDATE fallback_jobs SET status='failed',error='DELIVERY_UNKNOWN: \u067E\u0631\u062F\u0627\u0632\u0634 \u0642\u0628\u0644\u06CC \u0645\u062A\u0648\u0642\u0641 \u0634\u062F\u061B \u0627\u062D\u062A\u0645\u0627\u0644 \u062A\u062D\u0648\u06CC\u0644 \u0646\u0627\u0645\u0634\u062E\u0635 \u0627\u0633\u062A.',completed_at=datetime('now')
       WHERE status='processing' AND locked_at<?`).bind(now - 45e3).run();
-    await env.DB.prepare(`UPDATE fallback_jobs SET status='expired',error='EXPIRED: \u0645\u0647\u0644\u062A \u0627\u0631\u0633\u0627\u0644 \u062A\u0645\u0627\u0645 \u0634\u062F.',payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
-      WHERE status='pending' AND expires_at<=?`).bind(now).run();
+    await env.DB.prepare(`UPDATE fallback_jobs SET status=CASE WHEN type IN ('weather','churn','admin') AND reason NOT IN ('manual','test') THEN 'skipped' ELSE 'expired' END,error=CASE WHEN type IN ('weather','churn','admin') AND reason NOT IN ('manual','test') THEN 'AUTOMATION_DISABLED: \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u06CC\u0646 \u0628\u062E\u0634 \u0644\u063A\u0648 \u0634\u062F.' ELSE 'EXPIRED: \u0645\u0647\u0644\u062A \u0627\u0631\u0633\u0627\u0644 \u062A\u0645\u0627\u0645 \u0634\u062F.' END,payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
+      WHERE status='pending' AND (expires_at<=? OR (type IN ('weather','churn','admin') AND reason NOT IN ('manual','test')))`).bind(now).run();
     const job = await env.DB.prepare(`UPDATE fallback_jobs SET status='processing',locked_at=?,attempts=attempts+1
       WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN type IN ('birthday','welcome') THEN 1 WHEN reason='test' THEN 2 WHEN type='report_error' THEN 3 WHEN broadcast_id IS NOT NULL THEN 6 WHEN reason='event' THEN 5 ELSE 4 END,next_at,rowid LIMIT 1)
       AND status='pending' RETURNING *`).bind(now, now, now).first();
@@ -1136,7 +1156,7 @@ async function processFallbackQueue(env, maintenance = false) {
       if (job.broadcast_id && (!bulk || ["cancelled", "expired"].includes(bulk.status) || !recipient?.is_active || !recipient.sms_opt_in)) {
         status = "skipped";
         error = "BROADCAST_CANCELLED_OR_OPT_OUT: \u067E\u06CC\u0627\u0645 \u0647\u0645\u06AF\u0627\u0646\u06CC \u0644\u063A\u0648 \u06CC\u0627 \u0631\u0636\u0627\u06CC\u062A \u0645\u0634\u062A\u0631\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A.";
-      } else if (!channel || !["test", "manual"].includes(job.reason) && !channelAllows(channel, job.type) || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual") || job.reason === "inactive" && settings && smsPanelActive(env, settings)) {
+      } else if (isDisabledAutomaticMessage(job.type, job.reason) || !channel || !["test", "manual"].includes(job.reason) && !channelAllows(channel, job.type) || (job.reason === "admin_handoff" ? config.deliveryMode !== "admin" : job.type === "report_error" ? config.notifyErrors === false : job.reason === "event" ? !config.notifyEnabled || (job.type === "report_invoice" ? config.notifyInvoices === false : config.notifyActions === false) : !config.enabled && job.reason !== "test" && job.reason !== "manual") || job.reason === "inactive" && settings && smsPanelActive(env, settings)) {
         status = "skipped";
         error = "CONFIG_CHANGED: \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u062E\u0627\u0645\u0648\u0634 \u06CC\u0627 \u0645\u0642\u0635\u062F/\u067E\u0646\u0644 \u0627\u0635\u0644\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F\u0647 \u0627\u0633\u062A.";
       } else if (job.expires_at <= Date.now() + 12e3) {
@@ -1227,6 +1247,7 @@ async function drainFallbackQueue(env) {
 async function retryFallbackJob(env, id, confirmDuplicateRisk = false) {
   const job = await env.DB.prepare("SELECT * FROM fallback_jobs WHERE id=?").bind(id).first();
   if (!job) throw new Error("NOT_FOUND");
+  if (isDisabledAutomaticMessage(job.type, job.reason)) throw Error("AUTOMATION_DISABLED");
   if (job.type === "otp") throw new Error("OTP_NO_REPLAY");
   if (job.status !== "failed" || job.expires_at <= Date.now() + 12e3) throw new Error("NOT_RETRYABLE");
   const certain = /^(INVALID_TOKEN|INVALID_CHAT|FORBIDDEN|CONFIG_OR_KEY_ERROR|RATE_LIMITED):/.test(job.error ?? "");
@@ -1257,6 +1278,7 @@ var CONFIG_KEY;
 var init_fallback = __esm({
   "src/lib/fallback.ts"() {
     "use strict";
+    init_automation_policy();
     init_message_routing();
     init_crypto();
     init_fallback_adapters();
@@ -1419,6 +1441,7 @@ async function sendViaKavenegar(apiKey, sender, mobile, message) {
   };
 }
 async function sendSms(env, settings, params) {
+  if (params.type === "weather" || params.type === "churn") return { status: "skipped", error: "AUTOMATION_DISABLED" };
   const message = sanitizeMessage(params.message);
   if (!message) {
     const result2 = { status: "skipped", error: "\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645\u06A9 \u062E\u0627\u0644\u06CC \u0627\u0633\u062A" };
@@ -1436,7 +1459,7 @@ async function sendSms(env, settings, params) {
   if (params.adminOnly && delivery.deliveryMode !== "admin") return { status: "skipped", error: "ADMIN_MODE_CHANGED" };
   if (delivery.deliveryMode === "admin") {
     try {
-      const ids = await enqueueFallback(env, { ...params, phone: mobile, message: sanitizeMessage(params.message, Infinity) }, "admin_handoff");
+      const ids = await enqueueFallback(env, { ...params, phone: mobile, message: sanitizeMessage(params.message, Infinity) }, params.type === "admin" ? "manual" : "admin_handoff");
       if (!ids.length) throw Error("NO_DESTINATION");
       const result2 = { status: "pending", fallbackIds: ids, deliveryKind: "admin_handoff", error: "\u0622\u0645\u0627\u062F\u0647\u0654 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0627\u062F\u0645\u06CC\u0646\u061B \u0627\u0631\u0633\u0627\u0644 \u0646\u0647\u0627\u06CC\u06CC \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u062F\u0633\u062A\u06CC \u0627\u0633\u062A." };
       await finalizeSmsResult(env, params, result2);
@@ -3480,6 +3503,7 @@ async function ensureTodayBirthdayCampaign(env) {
   return true;
 }
 async function startAdminCampaign(env, settings, job) {
+  if (isDisabledJob(job)) return disabledJobResult(job);
   const day = todayISO();
   const existing = await env.DB.prepare("SELECT * FROM campaign_progress WHERE job=?").bind(job).first();
   if (!existing || existing.day !== day) {
@@ -3506,8 +3530,9 @@ async function startAdminCampaign(env, settings, job) {
   };
 }
 async function resumeAdminCampaign(env, only, provided) {
+  if (only && isDisabledJob(only)) return false;
   const now = Date.now(), owner = crypto.randomUUID();
-  const candidate = await env.DB.prepare(`SELECT * FROM campaign_progress WHERE status IN ('running','paused') AND until_ms<=? ${only ? "AND job=?" : ""} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`).bind(now, ...only ? [only] : []).first();
+  const candidate = await env.DB.prepare(`SELECT * FROM campaign_progress WHERE job='birthday' AND status IN ('running','paused') AND until_ms<=? ${only ? "AND job=?" : ""} ORDER BY CASE WHEN job='birthday' THEN 0 ELSE 1 END,updated_at,job LIMIT 1`).bind(now, ...only ? [only] : []).first();
   if (!candidate) return false;
   if (candidate.day !== todayISO()) {
     await env.DB.prepare("UPDATE campaign_progress SET status='expired',error='\u0645\u0647\u0644\u062A \u0631\u0648\u0632 \u06A9\u0645\u067E\u06CC\u0646 \u062A\u0645\u0627\u0645 \u0634\u062F\u061B \u067E\u06CC\u0627\u0645 \u0642\u062F\u06CC\u0645\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0631\u0633\u0627\u0644 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.' WHERE job=? AND day=?").bind(candidate.job, candidate.day).run();
@@ -3522,7 +3547,7 @@ async function resumeAdminCampaign(env, only, provided) {
   try {
     const { loadSettings: loadSettings2 } = await Promise.resolve().then(() => (init_settings(), settings_exports));
     const settings = provided ?? await loadSettings2(env, true);
-    const users = await env.DB.prepare(`SELECT u.*,(SELECT COUNT(*) FROM invoices i WHERE i.user_id=u.id AND i.voided_at IS NULL) AS visits FROM users u
+    const users = await env.DB.prepare(`SELECT u.*,0 AS visits FROM users u
       WHERE u.id>? AND u.role='customer' AND u.is_active=1 AND u.sms_opt_in=1 ORDER BY u.id LIMIT 50`).bind(cursor).all();
     const today = todayJalali();
     for (const user of users.results ?? []) {
@@ -3595,6 +3620,7 @@ async function resumeAdminCampaign(env, only, provided) {
 var init_campaigns = __esm({
   "src/lib/campaigns.ts"() {
     "use strict";
+    init_automation_policy();
     init_birthday();
     init_db();
     init_fallback();
@@ -3821,7 +3847,7 @@ async function launchChecks(env, url, knownDefaultHashes) {
   const queue = await env.DB.prepare("SELECT SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed FROM fallback_jobs").first();
   add("queue", queue?.failed ? "warning" : "pass", "\u0648\u0636\u0639\u06CC\u062A \u062E\u0637\u0627\u0647\u0627\u06CC \u0635\u0641", queue?.failed ? "\u067E\u06CC\u0627\u0645 \u0646\u0627\u0645\u0648\u0641\u0642/\u0646\u0627\u0645\u0637\u0645\u0626\u0646 \u062F\u0631 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u0647\u0633\u062A\u061B \u067E\u06CC\u0634 \u0627\u0632 retry\u060C \u0639\u0644\u062A \u0648 \u062E\u0637\u0631 \u062A\u06A9\u0631\u0627\u0631 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u062F\u0631 \u0635\u0641 \u0641\u0639\u0644\u06CC \u067E\u06CC\u0627\u0645 \u0628\u0627 \u0648\u0636\u0639\u06CC\u062A failed \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F\u061B \u0627\u06CC\u0646 \u0628\u0647 \u0645\u0639\u0646\u06CC \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A.", "/admin/fallback");
   add("weather", env.OPENWEATHER_API_KEY || settings.weather_api_key ? "pass" : "warning", "\u0622\u0628\u200C\u0648\u0647\u0648\u0627", env.OPENWEATHER_API_KEY || settings.weather_api_key ? "\u06A9\u0644\u06CC\u062F \u062A\u0646\u0638\u06CC\u0645 \u0634\u062F\u0647\u061B \u067E\u0627\u0633\u062E \u0632\u0646\u062F\u0647 \u0648 \u0634\u0647\u0631 \u0631\u0627 \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062E\u0648\u0627\u0646\u062F\u0646\u06CC \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F." : "\u06A9\u0644\u06CC\u062F OpenWeather \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647\u061B \u0642\u0627\u0628\u0644\u06CC\u062A\u200C\u0647\u0627\u06CC \u0647\u0648\u0627 \u062A\u0627 \u062A\u0646\u0638\u06CC\u0645 \u0622\u0646 \u06A9\u0627\u0631 \u0646\u0645\u06CC\u200C\u06A9\u0646\u0646\u062F.", "/admin/settings#integrations");
-  add("cron", "manual", "Cron\u0647\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC Cloudflare", "\u06A9\u062F \u0628\u0647 \u0641\u0647\u0631\u0633\u062A Trigger\u0647\u0627\u06CC \u062D\u0633\u0627\u0628 Cloudflare \u062F\u0633\u062A\u0631\u0633\u06CC \u0646\u062F\u0627\u0631\u062F. \u067E\u0646\u062C \u0639\u0628\u0627\u0631\u062A \u0631\u0627\u0647\u0646\u0645\u0627 \u0631\u0627 \u062F\u0631 Worker \u062B\u0628\u062A \u0648 \u0627\u062C\u0631\u0627\u06CC Scheduled \u0631\u0627 \u062F\u0631 \u0644\u0627\u06AF \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F.");
+  add("cron", "manual", "Cron\u0647\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC Cloudflare", "\u06A9\u062F \u0628\u0647 \u0641\u0647\u0631\u0633\u062A Trigger\u0647\u0627\u06CC \u062D\u0633\u0627\u0628 Cloudflare \u062F\u0633\u062A\u0631\u0633\u06CC \u0646\u062F\u0627\u0631\u062F. \u062F\u0648 \u0639\u0628\u0627\u0631\u062A \u0641\u0639\u0627\u0644 \u0631\u0627\u0647\u0646\u0645\u0627 \u0631\u0627 \u062F\u0631 Worker \u062B\u0628\u062A \u0648 \u0627\u062C\u0631\u0627\u06CC Scheduled \u0631\u0627 \u062F\u0631 \u0644\u0627\u06AF \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F.");
   add("backup", "manual", "\u0628\u06A9\u0627\u067E \u0648 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC", "\u0627\u0632 D1 \u0645\u0648\u062C\u0648\u062F \u0628\u06A9\u0627\u067E \u062E\u0635\u0648\u0635\u06CC \u0648 \u0646\u0642\u0637\u0647\u0654 \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0628\u06AF\u06CC\u0631\u06CC\u062F\u061B \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0631\u0648\u06CC \u062F\u06CC\u062A\u0627\u0628\u06CC\u0633 \u062C\u062F\u0627 \u0631\u0627 \u0648\u0627\u0642\u0639\u0627\u064B \u062A\u0645\u0631\u06CC\u0646 \u06A9\u0646\u06CC\u062F.", "/admin/system");
   add("acceptance", "manual", "\u0622\u0632\u0645\u0648\u0646 \u062A\u062D\u0648\u06CC\u0644 \u067E\u06CC\u0634 \u0627\u0632 \u0641\u0631\u0648\u0634", "\u0648\u0631\u0648\u062F \u0647\u0631 \u0646\u0642\u0634\u060C \u0641\u0627\u06A9\u062A\u0648\u0631/\u0627\u0635\u0644\u0627\u062D\u060C \u0631\u0636\u0627\u06CC\u062A\u060C \u062F\u0631\u06CC\u0627\u0641\u062A \u0648\u0627\u0642\u0639\u06CC \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645\u060C \u062A\u0648\u0644\u062F \u0627\u0645\u0631\u0648\u0632\u060C \u0646\u0635\u0628 \u0631\u0648\u06CC \u062F\u0633\u062A\u06AF\u0627\u0647 \u0647\u062F\u0641 \u0648 \u062E\u0631\u0648\u062C \u0645\u0648\u0641\u0642 \u0631\u0627 \u0628\u0627 \u062F\u0627\u062F\u0647\u0654 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.");
   return { checks, blockers: checks.filter((c) => c.state === "blocker").length, manual: checks.filter((c) => c.state === "manual").length, checkedAt: (/* @__PURE__ */ new Date()).toISOString() };
@@ -3974,6 +4000,7 @@ var init_broadcasts = __esm({
 });
 
 // src/index.ts
+init_automation_policy();
 init_birthday();
 
 // src/lib/permissions.ts
@@ -5145,7 +5172,7 @@ var fallbackPanel = `
     <div class="flex flex-wrap gap-3 items-center justify-between"><h3 class="font-bold text-sm">\u06A9\u0627\u0631\u0647\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC</h3>
       <button id="fallback-refresh" type="button" class="btn btn-ghost btn-sm">\u062A\u0627\u0632\u0647\u200C\u0633\u0627\u0632\u06CC</button></div>
     <label class="label" for="fallback-handoff">\u0646\u0645\u0627\u06CC\u0634 \u06A9\u0627\u0631\u0647\u0627</label><select id="fallback-handoff" class="field"><option value="">\u0647\u0645\u0647\u0654 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \u0648 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627</option><option value="todo">\u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC</option><option value="done">\u0627\u0631\u0633\u0627\u0644 \u062F\u0633\u062A\u06CC \u062B\u0628\u062A\u200C\u0634\u062F\u0647 \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631</option></select>
-    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631</summary><p class="hint">\u062F\u0631 \u062D\u0627\u0644\u062A \u067E\u06CC\u0634\u0646\u0647\u0627\u062F\u06CC \u0627\u062F\u0645\u06CC\u0646\u060C \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0628\u0631\u0627\u06CC \u0647\u0645\u0647\u0654 \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0627\u0633\u062A\u061B \u062A\u0648\u0644\u062F \u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC \u0641\u0639\u0627\u0644\u0650 \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0628\u0627 \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0634\u0645\u0633\u06CC \u0627\u0645\u0631\u0648\u0632 \u0627\u0633\u062A\u061B \u062A\u0648\u0644\u062F \u062E\u0627\u0644\u06CC \u0648\u0627\u0631\u062F \u06A9\u0645\u067E\u06CC\u0646 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. \u0633\u0627\u0639\u062A \u0634\u0631\u0648\u0639 \u062E\u0648\u062F\u06A9\u0627\u0631 \u06F8 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646 \u0627\u0633\u062A\u061B Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0628\u0627\u06CC\u062F \u062F\u0631 Cloudflare \u0641\u0639\u0627\u0644 \u0628\u0627\u0634\u062F\u060C \u06A9\u067E\u06CC \u06A9\u062F \u0622\u0646 \u0631\u0627 \u0646\u0645\u06CC\u200C\u0633\u0627\u0632\u062F. \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u0634\u0631\u0627\u06CC\u0637 \u0645\u062E\u0635\u0648\u0635 \u062E\u0648\u062F \u0631\u0627 \u062F\u0627\u0631\u062F. \u0627\u062F\u0627\u0645\u0647 \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0627\u0633\u062A \u0648 \u0633\u0642\u0641 \u06A9\u0644\u06CC \u0633\u0647 \u06CC\u0627 \u0634\u0634 \u0646\u0641\u0631 \u0646\u062F\u0627\u0631\u062F. \u0628\u0631\u0627\u06CC \u0627\u06CC\u0646 \u067E\u0648\u0634\u0634\u060C \u062D\u0627\u0644\u062A \u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u062D\u0627\u0644\u062A \u0642\u062F\u06CC\u0645\u06CC SMS \u0645\u0633\u06CC\u0631 \u0645\u062D\u062F\u0648\u062F \u0642\u0628\u0644\u06CC \u0627\u0633\u062A.</p><div id="campaign-progress" class="hint" role="status"></div><div class="flex gap-2 mt-2"><select id="campaign-job" class="field"><option value="weather">\u0622\u0628\u200C\u0648\u0647\u0648\u0627</option><option value="birthday">\u062A\u0648\u0644\u062F</option><option value="churn">\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC</option></select><button id="campaign-continue" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u0627\u062F\u0627\u0645\u0647\u0654 \u06CC\u06A9 \u0645\u0631\u062D\u0644\u0647</button></div></details>
+    <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u06A9\u0645\u067E\u06CC\u0646\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631</summary><p class="hint">\u0641\u0642\u0637 \u06A9\u0645\u067E\u06CC\u0646 \u062A\u0648\u0644\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u062E\u0648\u0634\u200C\u0622\u0645\u062F \u0647\u0646\u06AF\u0627\u0645 \u062B\u0628\u062A\u200C\u0646\u0627\u0645 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F. \u06A9\u0645\u067E\u06CC\u0646\u200C\u0647\u0627\u06CC \u0642\u062F\u06CC\u0645\u06CC \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0648 \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u06AF\u0631 \u0627\u062F\u0627\u0645\u0647 \u0646\u0645\u06CC\u200C\u06CC\u0627\u0628\u0646\u062F. \u0645\u0634\u062A\u0631\u06CC \u0628\u0627\u06CC\u062F \u0641\u0639\u0627\u0644\u060C \u0645\u0648\u0627\u0641\u0642 \u062F\u0631\u06CC\u0627\u0641\u062A \u067E\u06CC\u0627\u0645 \u0648 \u062F\u0627\u0631\u0627\u06CC \u0634\u0645\u0627\u0631\u0647 \u0648 \u062A\u0627\u0631\u06CC\u062E \u062A\u0648\u0644\u062F \u0645\u0639\u062A\u0628\u0631\u0650 \u0634\u0645\u0633\u06CC \u0627\u0645\u0631\u0648\u0632 \u0628\u0627\u0634\u062F. Cron \u062F\u0642\u06CC\u0642\u0647\u200C\u0627\u06CC \u0628\u0627\u06CC\u062F \u0641\u0639\u0627\u0644 \u0628\u0645\u0627\u0646\u062F\u061B \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u0645\u0631\u062D\u0644\u0647\u200C\u0627\u06CC \u0627\u0633\u062A.</p><div id="campaign-progress" class="hint" role="status"></div><div class="flex gap-2 mt-2"><select id="campaign-job" class="field"><option value="birthday">\u062A\u0648\u0644\u062F</option></select><button id="campaign-continue" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u0627\u062F\u0627\u0645\u0647\u0654 \u06CC\u06A9 \u0645\u0631\u062D\u0644\u0647</button></div></details>
     <details class="rounded-xl border border-white/10 p-3"><summary class="cursor-pointer">\u0631\u0633\u06CC\u062F\u0647\u0627\u06CC \u062E\u0631\u06CC\u062F \u062F\u0631 \u0627\u0646\u062A\u0638\u0627\u0631 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC</summary><p class="hint">\u0627\u06CC\u0646 \u0648\u0636\u0639\u06CC\u062A\u060C \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A. \u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0641\u0642\u0637 \u0631\u0633\u06CC\u062F\u0647\u0627\u06CC \u062C\u062F\u06CC\u062F\u0650 \u062D\u0627\u0644\u062A \u0627\u062F\u0645\u06CC\u0646 \u0631\u0627 \u0622\u0645\u0627\u062F\u0647 \u0645\u06CC\u200C\u06A9\u0646\u062F\u060C \u0646\u0647 \u067E\u06CC\u0627\u0645\u06A9 \u06CC\u0627 OTP.</p><div id="receipt-progress" class="hint" role="status"></div><button id="receipt-recover" type="button" class="btn btn-ghost btn-sm">\u0628\u0631\u0631\u0633\u06CC \u062F\u0648\u0628\u0627\u0631\u0647\u0654 \u06CC\u06A9 \u0631\u0633\u06CC\u062F</button></details>
     <div id="fallback-stats" class="text-xs text-cream/60" aria-live="polite"></div>
     <p class="hint">\u0627\u0631\u0633\u0627\u0644 \u0645\u0648\u0641\u0642 \u06CC\u0639\u0646\u06CC \u062A\u0623\u06CC\u06CC\u062F API \u067E\u06CC\u0627\u0645\u200C\u0631\u0633\u0627\u0646\u061B \u062E\u0648\u0627\u0646\u062F\u0646 \u067E\u06CC\u0627\u0645 \u062A\u0648\u0633\u0637 \u0627\u062F\u0645\u06CC\u0646 \u06CC\u0627 \u0631\u0633\u06CC\u062F\u0646 \u067E\u06CC\u0627\u0645\u06A9 \u0628\u0647 \u0645\u0634\u062A\u0631\u06CC \u0631\u0627 \u062A\u0623\u06CC\u06CC\u062F \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F.</p>
@@ -5331,7 +5358,7 @@ var fallbackScripts = String.raw`
   broadcasts();
   async function receipts(){try{var data=await api('/api/admin/receipts');var labels={pending:'نیازمند آماده‌سازی',processing:'در حال بررسی',held:'منتظر تکمیل اصلاح',queued:'آمادهٔ صف ادمین',cancelled:'لغوشده',expired:'منقضی'};el('receipt-progress').textContent=data.counts.map(function(r){return(labels[r.status]||r.status)+': '+fa(r.n);}).join(' | ')+(data.items.length?' — '+data.items.map(function(r){return 'فاکتور #'+fa(r.invoice_id)+' '+(labels[r.status]||r.status)+(r.error?' ('+r.error+')':'');}).join('، '):'');}catch{el('receipt-progress').textContent='وضعیت رسیدها دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
   el('receipt-recover').addEventListener('click',async function(){setLoading(this,true);try{var r=await api('/api/admin/receipts/recover',{method:'POST',body:{}});toast(r.checked?'یک رسید بررسی شد؛ وضعیت را بخوانید.':'رسید آمادهٔ بررسی وجود ندارد.','success');await receipts();await history();}catch(e){report(e);}finally{setLoading(this,false);}});
-  async function campaigns(){try{var data=await api('/api/admin/campaigns');el('campaign-progress').textContent=data.items.length?data.items.map(function(row){return({birthday:'تولد',churn:'یادآوری دیدار',weather:'آب‌وهوا'}[row.job]||row.job)+' · '+({running:'در حال آماده‌سازی',paused:'متوقف؛ نیازمند بررسی',done:'آماده‌سازی کامل',expired:'مهلت روز تمام شد'}[row.status]||row.status)+' · '+faDate(row.day+'T00:00:00Z').split('،')[0]+' · '+fa(row.scanned)+' مشتری بررسی‌شده · '+fa(row.queued)+' پیام آماده · '+fa(row.issues)+' مشتری نیازمند اصلاح'+(row.error?' — '+row.error:'');}).join(' | ')+(data.issues&&data.issues.length?' — خطاهای اخیر: '+data.issues.map(function(e){return 'مشتری #'+fa(e.user_id)+' ('+e.code+')';}).join('، '):''):'هنوز کمپینی در حالت ادمین شروع نشده است.';}catch{el('campaign-progress').textContent='وضعیت کمپین دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
+  async function campaigns(){try{var data=await api('/api/admin/campaigns');el('campaign-progress').textContent=data.items.length?data.items.map(function(row){return({birthday:'تولد',churn:'یادآوری دیدار',weather:'آب‌وهوا'}[row.job]||row.job)+' · '+(['weather','churn'].includes(row.job)?'ارسال خودکار غیرفعال':({running:'در حال آماده‌سازی',paused:'متوقف؛ نیازمند بررسی',done:'آماده‌سازی کامل',expired:'مهلت روز تمام شد'}[row.status]||row.status))+' · '+faDate(row.day+'T00:00:00Z').split('،')[0]+' · '+fa(row.scanned)+' مشتری بررسی‌شده · '+fa(row.queued)+' پیام آماده · '+fa(row.issues)+' مشتری نیازمند اصلاح'+(row.error?' — '+row.error:'');}).join(' | ')+(data.issues&&data.issues.length?' — خطاهای اخیر: '+data.issues.map(function(e){return 'مشتری #'+fa(e.user_id)+' ('+e.code+')';}).join('، '):''):'هنوز کمپینی در حالت ادمین شروع نشده است.';}catch{el('campaign-progress').textContent='وضعیت کمپین دریافت نشد؛ دوباره تازه‌سازی کنید.';}}
   function schedule(delay){clearTimeout(timer);timer=setTimeout(function(){if(!document.hidden)history().catch(report);else schedule(20000);},delay);}
   async function history(){
     if(historyBusy){historyAgain=true;return;}historyBusy=true;
@@ -9417,6 +9444,7 @@ init_settings();
 init_sms();
 
 // src/lib/jobs.ts
+init_automation_policy();
 init_fallback();
 init_campaigns();
 init_utils();
@@ -9425,7 +9453,6 @@ init_db();
 init_settings();
 init_otp();
 var MAX_SMS_PER_RUN = 6;
-var CHURN_COOLDOWN_DAYS = 30;
 var JOB_RUN_PREFIX = "job_last_run:";
 async function alreadyRanToday(env, job, todayISO2) {
   const raw2 = await getRawSetting(env, `${JOB_RUN_PREFIX}${job}`);
@@ -9444,8 +9471,8 @@ async function markRan(env, job, dateISO) {
   });
 }
 async function getJobRuns(env) {
-  const jobs = ["churn", "birthday", "weather", "maintenance", "monthly"];
-  const out = {};
+  const jobs = ["birthday", "maintenance"];
+  const out = { weather: null, churn: null, monthly: null };
   for (const job of jobs) {
     const raw2 = await getRawSetting(env, `${JOB_RUN_PREFIX}${job}`);
     if (!raw2) {
@@ -9459,93 +9486,14 @@ async function getJobRuns(env) {
       out[job] = null;
     }
   }
-  const campaigns = await env.DB.prepare("SELECT job,day,updated_at FROM campaign_progress").all();
+  const campaigns = await env.DB.prepare("SELECT job,day,updated_at FROM campaign_progress WHERE job='birthday'").all();
   for (const row of campaigns.results ?? []) {
     if (row.job in out && (!out[row.job] || row.day >= out[row.job].date)) out[row.job] = { date: row.day, at: row.updated_at.includes("T") ? row.updated_at : row.updated_at.replace(" ", "T") + "Z" };
   }
   return out;
 }
 async function runChurnJob(env, settings, force = false) {
-  if ((await loadFallbackConfig(env)).deliveryMode === "admin") return startAdminCampaign(env, settings, "churn");
-  const dateKey = todayISO();
-  if (!force && await alreadyRanToday(env, "churn", dateKey)) {
-    return {
-      job: "churn",
-      ok: true,
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-      message: "\u0627\u06CC\u0646 \u062C\u0627\u0628 \u0627\u0645\u0631\u0648\u0632 \u0642\u0628\u0644\u0627\u064B \u0627\u062C\u0631\u0627 \u0634\u062F\u0647 \u0627\u0633\u062A."
-    };
-  }
-  const { results } = await env.DB.prepare(
-    `SELECT u.id, u.name, u.phone, u.last_visit_date, u.avg_visit_interval, u.last_churn_sms_at, u.tier,
-            (SELECT COUNT(*) FROM invoices i WHERE i.user_id = u.id AND i.voided_at IS NULL) AS visits
-     FROM users u
-     WHERE u.role = 'customer' AND u.is_active = 1 AND u.sms_opt_in = 1
-       AND u.last_visit_date IS NOT NULL
-     LIMIT 3000`
-  ).all();
-  const candidates = (results ?? []).filter((row) => {
-    const days = daysSince(row.last_visit_date);
-    const hasReliableAverage = row.visits >= settings.churn_min_visits && row.avg_visit_interval > 0;
-    const baseline = hasReliableAverage ? row.avg_visit_interval : CHURN_DEFAULT_INTERVAL;
-    const threshold = baseline + settings.churn_grace_days;
-    if (days <= threshold) return false;
-    if (row.last_churn_sms_at) {
-      const lastMs = sqliteToMs(row.last_churn_sms_at);
-      if (lastMs !== null && Date.now() - lastMs < CHURN_COOLDOWN_DAYS * 864e5) {
-        return false;
-      }
-    }
-    return true;
-  });
-  let sent = 0;
-  let queued = 0;
-  let failed = 0;
-  let skipped = 0;
-  for (const row of candidates.slice(0, MAX_SMS_PER_RUN)) {
-    const days = daysSince(row.last_visit_date);
-    const message = renderSms(settings, "churn", {
-      name: row.name,
-      last_visit: toPersianDigits(days),
-      days: toPersianDigits(days),
-      avg: toPersianDigits(
-        Math.round(
-          row.visits >= settings.churn_min_visits && row.avg_visit_interval > 0 ? row.avg_visit_interval : CHURN_DEFAULT_INTERVAL
-        )
-      ),
-      tier: tierLabel(row.tier, settings),
-      cafe: settings.cafe_name
-    });
-    const result = await sendSms(env, settings, {
-      userId: row.id,
-      phone: row.phone,
-      type: "churn",
-      message
-    });
-    if (result.status === "sent" || result.status === "pending") {
-      if (result.status === "sent") sent += 1;
-      else queued += 1;
-      await env.DB.prepare("UPDATE users SET last_churn_sms_at = ? WHERE id = ?").bind((/* @__PURE__ */ new Date()).toISOString().slice(0, 19).replace("T", " "), row.id).run();
-    } else if (result.status === "failed") {
-      failed += 1;
-    } else {
-      skipped += 1;
-    }
-  }
-  await markRan(env, "churn", dateKey);
-  console.log(`[job:churn] candidates=${candidates.length} sent=${sent} failed=${failed}`);
-  return {
-    job: "churn",
-    ok: true,
-    sent,
-    queued,
-    skipped,
-    failed,
-    message: `${toPersianDigits(candidates.length)} \u0645\u0634\u062A\u0631\u06CC \u062F\u0631 \u0645\u0639\u0631\u0636 \u0631\u06CC\u0632\u0634 \u0634\u0646\u0627\u0633\u0627\u06CC\u06CC \u0634\u062F\u061B ${toPersianDigits(sent)} \u067E\u06CC\u0627\u0645\u06A9 \u0627\u0631\u0633\u0627\u0644 \u0634\u062F. \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646: ${toPersianDigits(queued)} \u062F\u0631 \u0635\u0641 (\u0646\u0647 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06A9).`,
-    details: { candidates: candidates.length }
-  };
+  return disabledJobResult("churn");
 }
 async function runBirthdayJob(env, settings, force = false) {
   if ((await loadFallbackConfig(env)).deliveryMode === "admin") return startAdminCampaign(env, settings, "birthday");
@@ -9634,70 +9582,7 @@ async function runBirthdayJob(env, settings, force = false) {
   };
 }
 async function runWeatherJob(env, settings, force = false) {
-  if ((await loadFallbackConfig(env)).deliveryMode === "admin") return startAdminCampaign(env, settings, "weather");
-  const dateKey = todayISO();
-  if (!force && await alreadyRanToday(env, "weather", dateKey)) {
-    return {
-      job: "weather",
-      ok: true,
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-      message: "\u0627\u06CC\u0646 \u062C\u0627\u0628 \u0627\u0645\u0631\u0648\u0632 \u0642\u0628\u0644\u0627\u064B \u0627\u062C\u0631\u0627 \u0634\u062F\u0647 \u0627\u0633\u062A."
-    };
-  }
-  const weather = await fetchWeather(env, settings);
-  if (!weather.ok) {
-    await markRan(env, "weather", dateKey);
-    return {
-      job: "weather",
-      ok: false,
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-      message: `\u062F\u0631\u06CC\u0627\u0641\u062A \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F: ${weather.error ?? "\u062E\u0637\u0627\u06CC \u0646\u0627\u0645\u0634\u062E\u0635"}`
-    };
-  }
-  const { results } = await env.DB.prepare(
-    `SELECT id, name, phone, tier FROM users
-     WHERE role = 'customer' AND is_active = 1 AND sms_opt_in = 1
-       AND (last_visit_date >= datetime('now', '-30 days') OR created_at >= datetime('now', '-30 days'))
-     ORDER BY last_visit_date DESC
-     LIMIT ?`
-  ).bind(MAX_SMS_PER_RUN).all();
-  let sent = 0;
-  let queued = 0;
-  let failed = 0;
-  for (const user of results ?? []) {
-    const result = await sendSms(env, settings, {
-      userId: user.id,
-      phone: user.phone,
-      type: "weather",
-      message: renderSms(settings, "weather", {
-        name: user.name,
-        city: weather.city,
-        weather: `${weather.label} ${weather.emoji}`.trim(),
-        temp: toPersianDigits(weather.temp),
-        advice: weather.advice,
-        tier: tierLabel(user.tier, settings)
-      })
-    });
-    if (result.status === "sent") sent += 1;
-    else if (result.status === "pending") queued += 1;
-    else if (result.status === "failed") failed += 1;
-  }
-  await markRan(env, "weather", dateKey);
-  console.log(`[job:weather] ${weather.label} ${weather.temp}C sent=${sent}`);
-  return {
-    job: "weather",
-    ok: true,
-    sent,
-    queued,
-    skipped: 0,
-    failed,
-    message: `\u0647\u0648\u0627: ${weather.label} ${toPersianDigits(weather.temp)}\xB0C \u2014 ${toPersianDigits(sent)} \u067E\u06CC\u0627\u0645\u06A9 \u0627\u0631\u0633\u0627\u0644 \u0634\u062F. \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646: ${toPersianDigits(queued)} \u062F\u0631 \u0635\u0641 (\u0646\u0647 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06A9).`,
-    details: { weather: weather.label, temp: weather.temp }
-  };
+  return disabledJobResult("weather");
 }
 async function runMaintenanceJob(env) {
   const cursor = Number(await getRawSetting(env, "maintenance_cursor") || 0) || 0;
@@ -9732,64 +9617,7 @@ async function runMaintenanceJob(env) {
   };
 }
 async function runMonthlyReport(env, settings, force = false) {
-  const dateKey = (/* @__PURE__ */ new Date()).toISOString().slice(0, 8);
-  if (!force && await alreadyRanToday(env, "monthly", dateKey)) {
-    return {
-      job: "monthly",
-      ok: true,
-      sent: 0,
-      skipped: 0,
-      failed: 0,
-      message: "\u06AF\u0632\u0627\u0631\u0634 \u0627\u06CC\u0646 \u0645\u0627\u0647 \u0642\u0628\u0644\u0627\u064B \u0627\u0631\u0633\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A."
-    };
-  }
-  const today = todayJalali();
-  const startG = toGregorian(today.jy, today.jm, 1);
-  const offset = 3.5 * 36e5;
-  const monthStart = utcStamp(Date.UTC(startG.gy, startG.gm - 1, startG.gd) - offset);
-  const stats = await getDashboardStats(
-    env.DB,
-    settings,
-    utcStamp(Date.now() - offset),
-    utcStamp(Date.now() - offset + 864e5),
-    monthStart,
-    utcStamp(Date.now() - 30 * 864e5)
-  );
-  const { results: admins } = await env.DB.prepare(
-    `SELECT id, name, phone FROM users WHERE is_active=1 AND (role='admin' OR (role='customer' AND staff_role='admin' AND staff_active=1)) LIMIT 6`
-  ).all();
-  const message = `\u06AF\u0632\u0627\u0631\u0634 ${formatJalali((/* @__PURE__ */ new Date()).toISOString().slice(0, 10))}
-\u0645\u0634\u062A\u0631\u06CC\u0627\u0646: ${toPersianDigits(stats.totalCustomers)}
-\u0641\u0631\u0648\u0634 \u0627\u0645\u0631\u0648\u0632: ${formatNumberFa(stats.todaySales)} \u062A\u0648\u0645\u0627\u0646
-\u0641\u0631\u0648\u0634 \u0645\u0627\u0647: ${formatNumberFa(stats.monthSales)} \u062A\u0648\u0645\u0627\u0646
-\u062F\u0631 \u062E\u0637\u0631 \u0631\u06CC\u0632\u0634: ${toPersianDigits(stats.sleepingCustomers)}
-${settings.cafe_name}`;
-  let sent = 0;
-  let queued = 0;
-  let failed = 0;
-  let skipped = 0;
-  for (const admin of admins ?? []) {
-    const result = await sendSms(env, settings, {
-      userId: admin.id,
-      phone: admin.phone,
-      type: "admin",
-      message
-    });
-    if (result.status === "sent") sent += 1;
-    else if (result.status === "pending") queued += 1;
-    else if (result.status === "failed") failed += 1;
-    else skipped += 1;
-  }
-  await markRan(env, "monthly", dateKey);
-  return {
-    job: "monthly",
-    ok: true,
-    sent,
-    queued,
-    skipped,
-    failed,
-    message: `\u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647 \u0628\u0631\u0627\u06CC ${toPersianDigits(sent)} \u0627\u062F\u0645\u06CC\u0646 \u0627\u0631\u0633\u0627\u0644 \u0634\u062F. \u0645\u0633\u06CC\u0631 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646: ${toPersianDigits(queued)} \u062F\u0631 \u0635\u0641 (\u0646\u0647 \u062A\u062D\u0648\u06CC\u0644 \u0628\u0647 \u0645\u0634\u062A\u0631\u06A9).`
-  };
+  return disabledJobResult("monthly");
 }
 function isJobName(value) {
   return ["churn", "birthday", "weather", "maintenance", "monthly"].includes(value);
@@ -9810,30 +9638,12 @@ async function runJobByName(env, settings, name, force = true) {
 }
 async function dispatchCron(env, settings, cron) {
   const normalized = cron.trim().replace(/\s+/g, " ");
-  if (normalized === "30 19 * * *") {
-    return [await runChurnJob(env, settings)];
-  }
-  if (normalized === "30 4 * * *") {
-    return [await runBirthdayJob(env, settings)];
-  }
-  if (normalized === "0 5 * * *") {
-    return [await runWeatherJob(env, settings)];
-  }
-  if (normalized === "0 * * * *") {
-    return [await runMaintenanceJob(env)];
-  }
-  if (normalized === "0 20 1 * *") {
-    return [await runMonthlyReport(env, settings)];
-  }
-  const results = [];
-  results.push(await runBirthdayJob(env, settings));
-  results.push(await runWeatherJob(env, settings));
-  results.push(await runChurnJob(env, settings));
-  results.push(await runMaintenanceJob(env));
-  if ((/* @__PURE__ */ new Date()).getUTCDate() <= 2) {
-    results.push(await runMonthlyReport(env, settings));
-  }
-  return results;
+  if (normalized === "30 4 * * *") return [await runBirthdayJob(env, settings)];
+  if (normalized === "0 * * * *") return [await runMaintenanceJob(env)];
+  if (normalized === "0 5 * * *") return [disabledJobResult("weather")];
+  if (normalized === "30 19 * * *") return [disabledJobResult("churn")];
+  if (normalized === "0 20 1 * *") return [disabledJobResult("monthly")];
+  return [];
 }
 
 // src/index.ts
@@ -10074,7 +9884,7 @@ init_utils();
 
 // src/ui/launch.ts
 init_utils();
-var CRONS = [["* * * * *", "\u0627\u062F\u0627\u0645\u0647\u0654 \u0635\u0641\u060C \u0631\u0633\u06CC\u062F\u0647\u0627 \u0648 \u0634\u0631\u0648\u0639 \u062C\u0628\u0631\u0627\u0646\u06CC \u062A\u0648\u0644\u062F"], ["30 4 * * *", "\u062A\u0648\u0644\u062F\u061B \u0633\u0627\u0639\u062A \u06F8 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646"], ["0 5 * * *", "\u0622\u0628\u200C\u0648\u0647\u0648\u0627\u061B \u0633\u0627\u0639\u062A \u06F8:\u06F3\u06F0 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646"], ["30 19 * * *", "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC\u061B \u0633\u0627\u0639\u062A \u06F2\u06F3 \u062A\u0647\u0631\u0627\u0646"], ["0 20 1 * *", "\u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647\u061B \u0631\u0648\u0632 \u0627\u0648\u0644 \u0645\u0627\u0647 \u0645\u06CC\u0644\u0627\u062F\u06CC\u060C \u06F2\u06F3:\u06F3\u06F0 \u062A\u0647\u0631\u0627\u0646"]];
+var CRONS = [["* * * * *", "\u0627\u062F\u0627\u0645\u0647\u0654 \u0635\u0641 \u0648 \u0634\u0631\u0648\u0639 \u062C\u0628\u0631\u0627\u0646\u06CC \u062A\u0648\u0644\u062F\u061B \u0646\u06AF\u0647\u062F\u0627\u0631\u06CC \u0633\u0627\u0639\u062A\u06CC \u0628\u062F\u0648\u0646 \u067E\u06CC\u0627\u0645"], ["30 4 * * *", "\u062A\u0648\u0644\u062F\u061B \u0633\u0627\u0639\u062A \u06F8 \u0635\u0628\u062D \u062A\u0647\u0631\u0627\u0646"]];
 function launchPage(settings, userName, build) {
   return appShell({ title: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631", role: "admin", active: "launch", userName, cafeName: settings.cafe_name, body: `<div class="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
     ${pageHeader({ title: "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0648 \u0627\u0646\u062A\u0634\u0627\u0631", subtitle: "\u0686\u06A9\u200C\u0644\u06CC\u0633\u062A \u0648\u0627\u0642\u0639\u06CC \u0628\u0631\u0627\u06CC \u062A\u062D\u0648\u06CC\u0644\u061B \u0646\u0647 \u062A\u0636\u0645\u06CC\u0646 \u0628\u06CC\u200C\u0646\u0642\u0635\u200C\u0628\u0648\u062F\u0646 \u06CC\u0627 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 \u0622\u0632\u0645\u0648\u0646 \u0639\u0645\u0644\u06CC", iconName: "shield", actions: '<a class="btn btn-ghost btn-sm" href="/admin">\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u062F\u0627\u0634\u0628\u0648\u0631\u062F</a>' })}
@@ -10087,7 +9897,7 @@ function launchPage(settings, userName, build) {
       <tr><td dir="ltr">OPENWEATHER_API_KEY</td><td>Secret \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>\u0628\u0631\u0627\u06CC \u0647\u0648\u0627 \u0648 advice\u061B \u0634\u0647\u0631 \u062F\u0631 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u06A9\u0627\u0641\u0647 \u0630\u062E\u06CC\u0631\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F. \u06A9\u0644\u06CC\u062F \u0641\u0631\u0645 \u062C\u0627\u06CC\u06AF\u0632\u06CC\u0646 Secret\u0650 \u0645\u0648\u062C\u0648\u062F \u0646\u0645\u06CC\u200C\u0634\u0648\u062F.</td></tr>
       <tr><td dir="ltr">TZ_NAME</td><td>Text</td><td dir="ltr">Asia/Tehran</td></tr><tr><td dir="ltr">SESSION_HOURS</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>12\u061B \u0645\u0642\u062F\u0627\u0631 \u0645\u062C\u0627\u0632 \u06F1 \u062A\u0627 \u06F1\u06F6\u06F8 \u0633\u0627\u0639\u062A.</td></tr><tr><td dir="ltr">CUSTOMER_SESSION_DAYS</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>30\u061B \u0645\u0642\u062F\u0627\u0631 \u0645\u062C\u0627\u0632 \u06F1 \u062A\u0627 \u06F9\u06F0 \u0631\u0648\u0632.</td></tr><tr><td dir="ltr">APP_URL</td><td>Text \u0627\u062E\u062A\u06CC\u0627\u0631\u06CC</td><td>\u0631\u06CC\u0634\u0647\u0654 HTTPS \u0647\u0645\u06CC\u0646 \u0633\u0627\u06CC\u062A\u061B \u0628\u062F\u0648\u0646 \u0645\u0633\u06CC\u0631 \u067E\u0646\u0644\u060C query \u06CC\u0627 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0648\u0631\u0648\u062F.</td></tr>
     </tbody></table></div><p class="hint">sms.ir \u0641\u0642\u0637 \u0627\u06AF\u0631 \u0639\u0645\u062F\u0627\u064B SMS \u0648\u0627\u0642\u0639\u06CC \u0631\u0627 \u0641\u0639\u0627\u0644 \u0645\u06CC\u200C\u06A9\u0646\u06CC\u062F: SMSIR_API_KEY \u0628\u0647\u200C\u0635\u0648\u0631\u062A Secret \u0648 SMS_SENDER \u0634\u0645\u0627\u0631\u0647\u0654 \u062E\u0637\u060C \u0628\u0627 \u0633\u0631\u0648\u06CC\u0633 smsir. \u0628\u0631\u0627\u06CC \u0631\u0648\u0634 \u0641\u0639\u0644\u06CC \u0627\u062F\u0645\u06CC\u0646 \u0646\u06CC\u0627\u0632\u06CC \u0628\u0647 \u0641\u0639\u0627\u0644\u200C\u06A9\u0631\u062F\u0646 SMS \u067E\u0648\u0644\u06CC \u0646\u06CC\u0633\u062A.</p><p class="hint">\u06A9\u0644\u06CC\u062F\u0647\u0627 \u0631\u0627 \u062F\u0631 \u06A9\u062F\u060C Git\u060C \u0686\u062A\u060C \u0639\u06A9\u0633 \u0635\u0641\u062D\u0647 \u06CC\u0627 \u0644\u06CC\u0646\u06A9 \u0642\u0631\u0627\u0631 \u0646\u062F\u0647\u06CC\u062F. \u0628\u0639\u062F \u0627\u0632 \u062A\u063A\u06CC\u06CC\u0631 \u0645\u062A\u063A\u06CC\u0631\u0647\u0627\u060C \u0646\u0633\u062E\u0647\u0654 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A Worker \u0631\u0627 Deploy \u06A9\u0646\u06CC\u062F.</p></section>
-    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F3. \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC \u062F\u0631 Triggers \u2192 Cron Triggers</h2><p class="hint">\u0647\u0631 \u067E\u0646\u062C \u0639\u0628\u0627\u0631\u062A \u0631\u0627 \u062C\u062F\u0627 \u062B\u0628\u062A \u06A9\u0646\u06CC\u062F\u061B \u0647\u0645\u0647 UTC \u0647\u0633\u062A\u0646\u062F. \u06A9\u067E\u06CC \u0641\u0627\u06CC\u0644 Worker \u0622\u0646\u200C\u0647\u0627 \u0631\u0627 \u0627\u06CC\u062C\u0627\u062F \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F. \u062A\u0623\u062E\u06CC\u0631 \u0627\u0646\u062A\u0634\u0627\u0631 \u062A\u0646\u0638\u06CC\u0645 Cron \u062F\u0631 Cloudflare \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0631\u062E \u062F\u0647\u062F\u061B \u0627\u062C\u0631\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC \u0631\u0627 \u062F\u0631 Observability \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.</p><ul class="space-y-2 mt-3">${CRONS.map(([cron, label]) => `<li class="flex flex-wrap gap-2 items-center"><code dir="ltr" class="badge tone-info">${cron}</code><span class="text-sm">${label}</span></li>`).join("")}</ul><p class="hint">\u0641\u0639\u0627\u0644\u200C\u0628\u0648\u062F\u0646 Cron \u0627\u0632 \u0627\u06CC\u0646 \u0635\u0641\u062D\u0647 \u0642\u0627\u0628\u0644 \u062A\u0623\u06CC\u06CC\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0646\u06CC\u0633\u062A. \u0628\u062F\u0648\u0646 Cron\u060C \u0628\u0633\u062A\u0647\u200C\u0634\u062F\u0646 \u0645\u0631\u0648\u0631\u06AF\u0631 \u0646\u0628\u0627\u06CC\u062F \u0628\u0627 \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0634\u062A\u0628\u0627\u0647 \u06AF\u0631\u0641\u062A\u0647 \u0634\u0648\u062F.</p></section>
+    <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F3. \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC \u062F\u0631 Triggers \u2192 Cron Triggers</h2><p class="hint">\u0641\u0642\u0637 \u062F\u0648 \u0639\u0628\u0627\u0631\u062A \u0632\u06CC\u0631 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A\u061B \u0647\u0631 \u062F\u0648 UTC \u0647\u0633\u062A\u0646\u062F. Trigger\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC \u0622\u0628\u200C\u0648\u0647\u0648\u0627\u060C \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u0648 \u0645\u0627\u0647\u0627\u0646\u0647 \u0631\u0627 \u0641\u0642\u0637 \u0627\u0632 \u0647\u0645\u06CC\u0646 Worker \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u06CC\u062F \u062D\u0630\u0641 \u06A9\u0646\u06CC\u062F\u061B \u06A9\u062F \u062C\u062F\u06CC\u062F \u0622\u0646\u200C\u0647\u0627 \u0631\u0627 \u0628\u062F\u0648\u0646 \u062E\u0648\u0627\u0646\u062F\u0646 DB \u0646\u0627\u062F\u06CC\u062F\u0647 \u0645\u06CC\u200C\u06AF\u06CC\u0631\u062F. \u06A9\u067E\u06CC \u0641\u0627\u06CC\u0644 Worker \u0622\u0646\u200C\u0647\u0627 \u0631\u0627 \u0627\u06CC\u062C\u0627\u062F \u0646\u0645\u06CC\u200C\u06A9\u0646\u062F. \u062A\u0623\u062E\u06CC\u0631 \u0627\u0646\u062A\u0634\u0627\u0631 \u062A\u0646\u0638\u06CC\u0645 Cron \u062F\u0631 Cloudflare \u0645\u0645\u06A9\u0646 \u0627\u0633\u062A \u0631\u062E \u062F\u0647\u062F\u061B \u0627\u062C\u0631\u0627\u06CC \u0648\u0627\u0642\u0639\u06CC \u0631\u0627 \u062F\u0631 Observability \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F.</p><ul class="space-y-2 mt-3">${CRONS.map(([cron, label]) => `<li class="flex flex-wrap gap-2 items-center"><code dir="ltr" class="badge tone-info">${cron}</code><span class="text-sm">${label}</span></li>`).join("")}</ul><p class="hint">\u0641\u0639\u0627\u0644\u200C\u0628\u0648\u062F\u0646 Cron \u0627\u0632 \u0627\u06CC\u0646 \u0635\u0641\u062D\u0647 \u0642\u0627\u0628\u0644 \u062A\u0623\u06CC\u06CC\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0646\u06CC\u0633\u062A. \u0628\u062F\u0648\u0646 Cron\u060C \u0628\u0633\u062A\u0647\u200C\u0634\u062F\u0646 \u0645\u0631\u0648\u0631\u06AF\u0631 \u0646\u0628\u0627\u06CC\u062F \u0628\u0627 \u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0627\u0634\u062A\u0628\u0627\u0647 \u06AF\u0631\u0641\u062A\u0647 \u0634\u0648\u062F.</p></section>
     <section class="glass rounded-2xl p-5 mb-4"><h2 class="font-bold">\u06F4. \u062A\u0646\u0638\u06CC\u0645 \u0628\u0631\u0646\u0627\u0645\u0647 \u0648 \u0622\u0632\u0645\u0648\u0646 \u062A\u062D\u0648\u06CC\u0644</h2><ol class="list-decimal list-inside text-sm leading-8 mt-3"><li>\u0646\u0627\u0645/\u0634\u0647\u0631\u060C \u0627\u0645\u062A\u06CC\u0627\u0632\u0647\u0627\u060C \u0645\u0646\u0648 \u0648 \u0642\u0627\u0644\u0628\u200C\u0647\u0627 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u0631\u0645\u0632\u0647\u0627\u06CC \u0646\u0645\u0648\u0646\u0647 \u0631\u0627 \u062A\u063A\u06CC\u06CC\u0631 \u062F\u0647\u06CC\u062F.</li><li>\u062F\u0631 \u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627 \xAB\u0641\u0642\u0637 \u0627\u062F\u0645\u06CC\u0646\xBB \u0648 \u0645\u0642\u0635\u062F \u062E\u0635\u0648\u0635\u06CC \u0628\u0644\u0647/\u062A\u0644\u06AF\u0631\u0627\u0645 \u0631\u0627 \u0630\u062E\u06CC\u0631\u0647 \u06A9\u0646\u06CC\u062F\u061B \u062F\u06A9\u0645\u0647\u0654 \u0630\u062E\u06CC\u0631\u0647\u0654 \u0622\u0646 \u062C\u062F\u0627 \u0627\u0632 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0639\u0645\u0648\u0645\u06CC \u0627\u0633\u062A.</li><li>\u062F\u0631 \u0628\u0627\u062A Start \u0628\u0632\u0646\u06CC\u062F\u061B \u0627\u0628\u062A\u062F\u0627 \u0628\u0631\u0631\u0633\u06CC \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u062F\u0648\u0646 \u0627\u0631\u0633\u0627\u0644 \u0648 \u0633\u067E\u0633 \u0641\u0642\u0637 \u0628\u0627 \u062A\u0635\u0645\u06CC\u0645 \u062E\u0648\u062F\u062A\u0627\u0646 \u067E\u06CC\u0627\u0645 \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0628\u0641\u0631\u0633\u062A\u06CC\u062F.</li><li>\u0628\u0627 \u0645\u0634\u062A\u0631\u06CC \u0622\u0632\u0645\u0627\u06CC\u0634\u06CC \u0631\u0636\u0627\u06CC\u062A\u200C\u062F\u0627\u0631\u060C \u0641\u0627\u06A9\u062A\u0648\u0631 \u0648 \u0631\u0633\u06CC\u062F\u060C \u0627\u0635\u0644\u0627\u062D \u0641\u0627\u06A9\u062A\u0648\u0631\u060C \u062A\u0648\u0644\u062F \u0627\u0645\u0631\u0648\u0632 \u0648 \u0648\u0636\u0639\u06CC\u062A \u0635\u0641 \u0631\u0627 \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646\u06CC\u062F. \u062B\u0628\u062A/\u062A\u062D\u0648\u06CC\u0644 \u0631\u0627 \u0627\u0632 \u0647\u0645 \u062C\u062F\u0627 \u0628\u062F\u0627\u0646\u06CC\u062F.</li><li>\u0633\u0627\u06CC\u062A HTTPS \u0631\u0627 \u062F\u0631 Chrome/Edge \u0646\u0635\u0628 \u06A9\u0646\u06CC\u062F\u061B \u062F\u0631 \u0622\u06CC\u0641\u0648\u0646 Safari \u2192 Share \u2192 Add to Home Screen. \u0639\u0645\u0644\u06CC\u0627\u062A \u062D\u0633\u0627\u0628 \u0648 \u0645\u0627\u0644\u06CC \u0622\u0641\u0644\u0627\u06CC\u0646 \u0646\u06CC\u0633\u062A\u0646\u062F.</li><li>\u062F\u0633\u062A\u0631\u0633\u06CC \u06A9\u0627\u0631\u0645\u0646\u062F \u0645\u062D\u062F\u0648\u062F\u060C \u062E\u0631\u0648\u062C \u0645\u0648\u0641\u0642\u060C \u0628\u06A9\u0627\u067E/\u0628\u0627\u0632\u06CC\u0627\u0628\u06CC \u0631\u0648\u06CC DB \u062C\u062F\u0627 \u0648 \u062B\u0628\u062A \u062E\u0637\u0627\u0647\u0627 \u0631\u0627 \u0642\u0628\u0644 \u0627\u0632 \u062A\u062D\u0648\u06CC\u0644 \u06A9\u0646\u062A\u0631\u0644 \u06A9\u0646\u06CC\u062F.</li></ol><div class="flex gap-2 flex-wrap mt-3"><a href="/admin/settings" class="btn btn-ghost btn-sm">\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0634\u06AF\u0627\u0647</a><a href="/admin/fallback" class="btn btn-primary btn-sm">\u0645\u06CC\u0632 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627</a><a href="/admin/staff" class="btn btn-ghost btn-sm">\u06A9\u0627\u0631\u0645\u0646\u062F\u0627\u0646 \u0648 \u062F\u0633\u062A\u0631\u0633\u06CC</a></div></section>
     <section class="glass rounded-2xl p-5"><h2 class="font-bold">\u062D\u062F\u0648\u062F \u0646\u0633\u062E\u0647\u0654 \u0642\u0627\u0628\u0644 \u0627\u0631\u0627\u0626\u0647</h2><p class="hint">\u0627\u06CC\u0646 \u0646\u0633\u062E\u0647 \u0628\u0631\u0627\u06CC \u06CC\u06A9 \u06A9\u0627\u0641\u0647 \u062F\u0631 \u06CC\u06A9 Worker/D1 \u0627\u0633\u062A\u061B \u0633\u0627\u0645\u0627\u0646\u0647\u0654 \u0686\u0646\u062F\u0645\u0633\u062A\u0627\u062C\u0631\u06CC\u060C \u062F\u0631\u06AF\u0627\u0647 \u067E\u0631\u062F\u0627\u062E\u062A\u060C \u06AF\u0648\u0627\u0647\u06CC \u062D\u0633\u0627\u0628\u0631\u0633\u06CC \u0627\u0645\u0646\u06CC\u062A\u06CC \u06CC\u0627 \u062A\u0636\u0645\u06CC\u0646 \u062A\u062D\u0648\u06CC\u0644 \u0645\u0634\u062A\u0631\u06CC \u0646\u06CC\u0633\u062A. \u0628\u0631\u0627\u06CC \u06A9\u0627\u0641\u0647\u0654 \u062F\u06CC\u06AF\u0631\u060C Worker/D1/Secret \u062C\u062F\u0627 \u0648 \u0633\u06CC\u0627\u0633\u062A \u067E\u0634\u062A\u06CC\u0628\u0627\u0646\u06CC \u0648 \u062D\u0631\u06CC\u0645 \u062E\u0635\u0648\u0635\u06CC \u062C\u062F\u0627 \u0644\u0627\u0632\u0645 \u0627\u0633\u062A. \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0646\u0645\u0648\u0646\u0647 \u0648 \u0628\u06A9\u0627\u067E \u0648\u0627\u0642\u0639\u06CC \u0645\u0634\u062A\u0631\u06CC \u0631\u0627 \u062F\u0631 \u062F\u0645\u0648 \u0646\u0634\u0627\u0646 \u0646\u062F\u0647\u06CC\u062F.</p></section>
     </div>`, scripts: `(function(){var busy=false;async function check(){if(busy)return;busy=true;var button=document.getElementById('launch-refresh');setLoading(button,true);try{var r=await api('/api/admin/launch');var box=document.getElementById('launch-checks');box.textContent='';r.checks.forEach(function(item){var card=document.createElement('article');card.className='rounded-xl border border-white/10 p-3';var title=document.createElement('h3');title.className='font-bold text-sm';title.textContent=({pass:'\u2713 \u0642\u0627\u0628\u0644 \u0628\u0631\u0631\u0633\u06CC \u0645\u062D\u0644\u06CC',blocker:'\u26D4 \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0631\u0641\u0639',warning:'\u25B3 \u062A\u0648\u062C\u0647',manual:'\u25A1 \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u06CC \u0644\u0627\u0632\u0645'}[item.state]||'\u0628\u0631\u0631\u0633\u06CC')+' \xB7 '+item.title;var detail=document.createElement('p');detail.className='hint';detail.textContent=item.detail;card.append(title,detail);if(item.href&&item.href.startsWith('/admin')){var a=document.createElement('a');a.href=item.href;a.className='btn btn-ghost btn-sm mt-2';a.textContent='\u0631\u0641\u062A\u0646 \u0628\u0647 \u0628\u062E\u0634 \u0645\u0631\u0628\u0648\u0637';card.appendChild(a);}box.appendChild(card);});document.getElementById('launch-summary').textContent=fa(r.blockers)+' \u0645\u0648\u0631\u062F \u0646\u06CC\u0627\u0632\u0645\u0646\u062F \u0631\u0641\u0639 \xB7 '+fa(r.manual)+' \u0628\u0631\u0631\u0633\u06CC \u062F\u0633\u062A\u06CC\u061B \u0627\u06CC\u0646 \u0646\u062A\u06CC\u062C\u0647 \u0645\u062C\u0648\u0632 \u0641\u0631\u0648\u0634 \u06CC\u0627 \u062A\u0636\u0645\u06CC\u0646 \u0633\u0644\u0627\u0645\u062A \u06A9\u0627\u0645\u0644 \u0646\u06CC\u0633\u062A. \u0628\u0631\u0631\u0633\u06CC: '+new Date(r.checkedAt).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'});}catch(e){document.getElementById('launch-summary').textContent='\u0628\u0631\u0631\u0633\u06CC \u0627\u0646\u062C\u0627\u0645 \u0646\u0634\u062F\u061B \u0648\u0636\u0639\u06CC\u062A \u0633\u0627\u0644\u0645 \u0641\u0631\u0636 \u0646\u0645\u06CC\u200C\u0634\u0648\u062F. '+e.message;}finally{busy=false;setLoading(button,false);}}document.getElementById('launch-refresh').addEventListener('click',check);check();})();` });
@@ -13027,11 +12837,8 @@ function adminDashboardPage(input) {
       </div>`;
   }).join("");
   const jobs = [
-    { key: "churn", title: "\u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631", desc: "\u0628\u0631\u0631\u0633\u06CC \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0648\u0627\u062C\u062F \u0634\u0631\u0627\u06CC\u0637", iconName: "trending" },
     { key: "birthday", title: "\u062A\u0628\u0631\u06CC\u06A9 \u062A\u0648\u0644\u062F", desc: "\u06A9\u062F \u062A\u062E\u0641\u06CC\u0641 \u0627\u062E\u062A\u0635\u0627\u0635\u06CC", iconName: "gift" },
-    { key: "weather", title: "\u0622\u0628\u200C\u0648\u0647\u0648\u0627", desc: "\u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u067E\u06CC\u0627\u0645 \u0645\u0637\u0627\u0628\u0642 \u0631\u0648\u0634 \u0630\u062E\u06CC\u0631\u0647\u200C\u0634\u062F\u0647", iconName: "sun" },
-    { key: "maintenance", title: "\u0646\u06AF\u0647\u062F\u0627\u0631\u06CC", desc: "\u0628\u0627\u0632\u0645\u062D\u0627\u0633\u0628\u0647 \u0648 \u067E\u0627\u06A9\u200C\u0633\u0627\u0632\u06CC", iconName: "refresh" },
-    { key: "monthly", title: "\u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647", desc: "\u0628\u0631\u0627\u06CC \u0627\u062F\u0645\u06CC\u0646\u200C\u0647\u0627", iconName: "chart" }
+    { key: "maintenance", title: "\u0646\u06AF\u0647\u062F\u0627\u0631\u06CC", desc: "\u0628\u0627\u0632\u0645\u062D\u0627\u0633\u0628\u0647 \u0648 \u067E\u0627\u06A9\u200C\u0633\u0627\u0632\u06CC", iconName: "refresh" }
   ];
   const jobsHtml = jobs.map((job) => {
     const run = jobRuns[job.key];
@@ -14605,7 +14412,7 @@ var TEMPLATE_META = [
     key: "churn",
     title: "\u062F\u0644\u062A\u0646\u06AF\u06CC (\u0631\u06CC\u0632\u0634)",
     iconName: "trending",
-    description: "\u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC\u0627\u0646\u06CC \u06A9\u0647 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0645\u0639\u0645\u0648\u0644 \u0646\u06CC\u0627\u0645\u062F\u0647\u200C\u0627\u0646\u062F.",
+    description: "\u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0645\u062A\u0646 \u0642\u0628\u0644\u06CC \u0628\u0631\u0627\u06CC \u062D\u0641\u0638 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0628\u0627\u0642\u06CC \u0645\u0627\u0646\u062F\u0647.",
     vars: ["name", "last_visit", "days", "avg", "tier", "cafe"],
     sample: { name: "\u0633\u0627\u0631\u0627", last_visit: "\u06F2\u06F1", days: "\u06F2\u06F1", avg: "\u06F9", tier: "\u0646\u0642\u0631\u0647\u200C\u0627\u06CC", cafe: "\u06A9\u0627\u0641\u0647 \u0645\u0644\u062A" }
   },
@@ -14613,7 +14420,7 @@ var TEMPLATE_META = [
     key: "weather",
     title: "\u0648\u0636\u0639\u06CC\u062A \u0622\u0628\u200C\u0648\u0647\u0648\u0627",
     iconName: "sun",
-    description: "\u0647\u0631 \u0635\u0628\u062D \u0628\u0631\u0627\u06CC \u0645\u0634\u062A\u0631\u06CC\u0627\u0646 \u0641\u0639\u0627\u0644 \u0627\u0631\u0633\u0627\u0644 \u0645\u06CC\u200C\u0634\u0648\u062F.",
+    description: "\u0627\u0631\u0633\u0627\u0644 \u062E\u0648\u062F\u06A9\u0627\u0631 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644 \u0627\u0633\u062A\u061B \u0646\u0645\u0627\u06CC\u0634 \u0622\u0628\u200C\u0648\u0647\u0648\u0627 \u0641\u0642\u0637 \u0628\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u062F\u0633\u062A\u06CC.",
     vars: ["name", "city", "weather", "temp", "advice", "cafe"],
     sample: {
       name: "\u0633\u0627\u0631\u0627",
@@ -14896,18 +14703,19 @@ function adminSettingsPage(input) {
       <section id="automation" class="glass rounded-3xl overflow-hidden scroll-mt-24">
         <div class="px-5 py-4 border-b border-white/10 flex items-center gap-2">
           <span class="w-8 h-8 rounded-xl bg-gold/10 border border-gold/20 text-gold flex items-center justify-center">${icon("refresh", "w-4 h-4")}</span>
-          <h2 class="font-bold text-sm">\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u062C\u0627\u0628\u200C\u0647\u0627\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631</h2>
+          <h2 class="font-bold text-sm">\u062A\u0648\u0644\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0648 \u0645\u0639\u06CC\u0627\u0631\u0647\u0627\u06CC \u06AF\u0632\u0627\u0631\u0634</h2>
         </div>
+        <p class="hint px-5 pt-4">\u0641\u0642\u0637 \u067E\u06CC\u0627\u0645 \u062A\u0648\u0644\u062F \u0648 \u062E\u0648\u0634\u200C\u0622\u0645\u062F \u062E\u0648\u062F\u06A9\u0627\u0631 \u0641\u0639\u0627\u0644 \u0627\u0633\u062A. \u0622\u0628\u200C\u0648\u0647\u0648\u0627\u060C \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062F\u06CC\u062F\u0627\u0631 \u0648 \u06AF\u0632\u0627\u0631\u0634 \u0645\u0627\u0647\u0627\u0646\u0647 \u062E\u0648\u062F\u06A9\u0627\u0631 \u063A\u06CC\u0631\u0641\u0639\u0627\u0644\u200C\u0627\u0646\u062F. \u0631\u0633\u06CC\u062F \u062E\u0631\u06CC\u062F \u0648 \u06A9\u062F \u0648\u0631\u0648\u062F \u062A\u0627\u0628\u0639 \u0639\u0645\u0644\u06CC\u0627\u062A \u0645\u0631\u0628\u0648\u0637 \u0628\u0647 \u062E\u0648\u062F \u0647\u0633\u062A\u0646\u062F.</p>
         <div class="p-5 grid sm:grid-cols-3 gap-4">
           <div>
             <label class="label" for="churn_grace_days">\u0645\u0647\u0644\u062A \u0627\u0636\u0627\u0641\u0647 \u0631\u06CC\u0632\u0634 (\u0631\u0648\u0632)</label>
             <input id="churn_grace_days" type="number" min="0" max="60" class="field text-left" dir="ltr" value="${settings.churn_grace_days}" />
-            <p class="hint">\u0627\u06AF\u0631 \u0628\u06CC\u0634 \u0627\u0632 \xAB\u0645\u06CC\u0627\u0646\u06AF\u06CC\u0646 + \u0627\u06CC\u0646 \u0639\u062F\u062F\xBB \u0646\u06CC\u0627\u0645\u062F\u060C \u067E\u06CC\u0627\u0645\u06A9 \u0645\u06CC\u200C\u06AF\u06CC\u0631\u062F.</p>
+            <p class="hint">\u0641\u0642\u0637 \u0628\u0631\u0627\u06CC \u062A\u0634\u062E\u06CC\u0635 \u0648\u0636\u0639\u06CC\u062A \u0645\u0634\u062A\u0631\u06CC \u062F\u0631 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u061B \u067E\u06CC\u0627\u0645 \u06CC\u0627\u062F\u0622\u0648\u0631\u06CC \u062E\u0648\u062F\u06A9\u0627\u0631 \u062E\u0627\u0645\u0648\u0634 \u0627\u0633\u062A.</p>
           </div>
           <div>
             <label class="label" for="churn_min_visits">\u062D\u062F\u0627\u0642\u0644 \u062E\u0631\u06CC\u062F \u0628\u0631\u0627\u06CC \u0645\u06CC\u0627\u0646\u06AF\u06CC\u0646</label>
             <input id="churn_min_visits" type="number" min="1" max="100" class="field text-left" dir="ltr" value="${settings.churn_min_visits}" />
-            <p class="hint">\u06A9\u0645\u062A\u0631 \u0627\u0632 \u0627\u06CC\u0646 \u062A\u0639\u062F\u0627\u062F \u062E\u0631\u06CC\u062F\u060C \u0645\u0628\u0646\u0627\u06CC \u0633\u0646\u062C\u0634 \u06F3\u06F0 \u0631\u0648\u0632 \u0627\u0633\u062A (\u0645\u0634\u062A\u0631\u06CC \u062A\u06A9\u200C\u062E\u0631\u06CC\u062F \u0647\u0645 \u067E\u06CC\u0627\u0645\u06A9 \u0645\u06CC\u200C\u06AF\u06CC\u0631\u062F).</p>
+            <p class="hint">\u062F\u0631 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627\u060C \u0645\u0634\u062A\u0631\u06CC \u0628\u0627 \u062E\u0631\u06CC\u062F \u06A9\u0645\u062A\u0631 \u0628\u0627 \u0645\u0628\u0646\u0627\u06CC \u06F3\u06F0 \u0631\u0648\u0632 \u0633\u0646\u062C\u06CC\u062F\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F\u061B \u0628\u062F\u0648\u0646 \u0627\u0631\u0633\u0627\u0644 \u067E\u06CC\u0627\u0645.</p>
           </div>
           <div>
             <label class="label" for="birthday_coupon_percent">\u062F\u0631\u0635\u062F \u062A\u062E\u0641\u06CC\u0641 \u062A\u0648\u0644\u062F</label>
@@ -16348,7 +16156,7 @@ function reportsCsv(data) {
 
 // src/index.ts
 var app = new Hono3();
-var APP_BUILD = "admin-release-v17";
+var APP_BUILD = "admin-release-v18";
 function resolveTimeZone2(env) {
   return resolveTimeZone(env.TZ_NAME);
 }
@@ -18866,6 +18674,7 @@ function generateReadablePassword(length) {
   return Array.from(bytes).map((b) => alphabet[b % alphabet.length]).join("");
 }
 async function scheduled(controller, env, ctx) {
+  if (!isActiveCron(controller.cron)) return;
   if (!(await schemaStatus(env.DB)).ready) {
     console.warn("CRON_PAUSED_SCHEMA_UPGRADE_REQUIRED");
     return;

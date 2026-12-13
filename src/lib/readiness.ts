@@ -32,7 +32,7 @@ export async function launchChecks(env:Bindings,url:string,knownDefaultHashes:st
   const queue=await env.DB.prepare("SELECT SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) AS failed FROM fallback_jobs").first<{pending:number|null;failed:number|null}>();
   add('queue',queue?.failed?'warning':'pass','وضعیت خطاهای صف',queue?.failed?'پیام ناموفق/نامطمئن در تاریخچه هست؛ پیش از retry، علت و خطر تکرار را بررسی کنید.':'در صف فعلی پیام با وضعیت failed پیدا نشد؛ این به معنی تحویل به مشتری نیست.','/admin/fallback');
   add('weather',env.OPENWEATHER_API_KEY||settings.weather_api_key?'pass':'warning','آب‌وهوا',env.OPENWEATHER_API_KEY||settings.weather_api_key?'کلید تنظیم شده؛ پاسخ زنده و شهر را از تنظیمات با درخواست خواندنی بررسی کنید.':'کلید OpenWeather تنظیم نشده؛ قابلیت‌های هوا تا تنظیم آن کار نمی‌کنند.','/admin/settings#integrations');
-  add('cron','manual','Cronهای واقعی Cloudflare','کد به فهرست Triggerهای حساب Cloudflare دسترسی ندارد. پنج عبارت راهنما را در Worker ثبت و اجرای Scheduled را در لاگ کنترل کنید.');
+  add('cron','manual','Cronهای واقعی Cloudflare','کد به فهرست Triggerهای حساب Cloudflare دسترسی ندارد. دو عبارت فعال راهنما را در Worker ثبت و اجرای Scheduled را در لاگ کنترل کنید.');
   add('backup','manual','بکاپ و بازیابی','از D1 موجود بکاپ خصوصی و نقطهٔ بازیابی بگیرید؛ بازیابی روی دیتابیس جدا را واقعاً تمرین کنید.','/admin/system');
   add('acceptance','manual','آزمون تحویل پیش از فروش','ورود هر نقش، فاکتور/اصلاح، رضایت، دریافت واقعی بله/تلگرام، تولد امروز، نصب روی دستگاه هدف و خروج موفق را با دادهٔ آزمایشی بررسی کنید.');
   return {checks,blockers:checks.filter(c=>c.state==='blocker').length,manual:checks.filter(c=>c.state==='manual').length,checkedAt:new Date().toISOString()};

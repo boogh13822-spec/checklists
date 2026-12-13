@@ -134,11 +134,8 @@ export function adminDashboardPage(input: {
     .join('');
 
   const jobs: Array<{ key: string; title: string; desc: string; iconName: string }> = [
-    { key: 'churn', title: 'یادآوری دیدار', desc: 'بررسی مشتریان واجد شرایط', iconName: 'trending' },
     { key: 'birthday', title: 'تبریک تولد', desc: 'کد تخفیف اختصاصی', iconName: 'gift' },
-    { key: 'weather', title: 'آب‌وهوا', desc: 'آماده‌سازی پیام مطابق روش ذخیره‌شده', iconName: 'sun' },
     { key: 'maintenance', title: 'نگهداری', desc: 'بازمحاسبه و پاک‌سازی', iconName: 'refresh' },
-    { key: 'monthly', title: 'گزارش ماهانه', desc: 'برای ادمین‌ها', iconName: 'chart' },
   ];
 
   const jobsHtml = jobs

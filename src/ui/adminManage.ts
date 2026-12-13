@@ -69,7 +69,7 @@ const TEMPLATE_META: Array<{
     key: 'churn',
     title: 'دلتنگی (ریزش)',
     iconName: 'trending',
-    description: 'برای مشتریانی که بیش از حد معمول نیامده‌اند.',
+    description: 'ارسال خودکار غیرفعال است؛ متن قبلی برای حفظ تنظیمات باقی مانده.',
     vars: ['name', 'last_visit', 'days', 'avg', 'tier', 'cafe'],
     sample: { name: 'سارا', last_visit: '۲۱', days: '۲۱', avg: '۹', tier: 'نقره‌ای', cafe: 'کافه ملت' },
   },
@@ -77,7 +77,7 @@ const TEMPLATE_META: Array<{
     key: 'weather',
     title: 'وضعیت آب‌وهوا',
     iconName: 'sun',
-    description: 'هر صبح برای مشتریان فعال ارسال می‌شود.',
+    description: 'ارسال خودکار غیرفعال است؛ نمایش آب‌وهوا فقط با درخواست دستی.',
     vars: ['name', 'city', 'weather', 'temp', 'advice', 'cafe'],
     sample: {
       name: 'سارا',
@@ -377,18 +377,19 @@ export function adminSettingsPage(input: {
       <section id="automation" class="glass rounded-3xl overflow-hidden scroll-mt-24">
         <div class="px-5 py-4 border-b border-white/10 flex items-center gap-2">
           <span class="w-8 h-8 rounded-xl bg-gold/10 border border-gold/20 text-gold flex items-center justify-center">${icon('refresh', 'w-4 h-4')}</span>
-          <h2 class="font-bold text-sm">تنظیمات جاب‌های خودکار</h2>
+          <h2 class="font-bold text-sm">تولد خودکار و معیارهای گزارش</h2>
         </div>
+        <p class="hint px-5 pt-4">فقط پیام تولد و خوش‌آمد خودکار فعال است. آب‌وهوا، یادآوری دیدار و گزارش ماهانه خودکار غیرفعال‌اند. رسید خرید و کد ورود تابع عملیات مربوط به خود هستند.</p>
         <div class="p-5 grid sm:grid-cols-3 gap-4">
           <div>
             <label class="label" for="churn_grace_days">مهلت اضافه ریزش (روز)</label>
             <input id="churn_grace_days" type="number" min="0" max="60" class="field text-left" dir="ltr" value="${settings.churn_grace_days}" />
-            <p class="hint">اگر بیش از «میانگین + این عدد» نیامد، پیامک می‌گیرد.</p>
+            <p class="hint">فقط برای تشخیص وضعیت مشتری در گزارش‌ها؛ پیام یادآوری خودکار خاموش است.</p>
           </div>
           <div>
             <label class="label" for="churn_min_visits">حداقل خرید برای میانگین</label>
             <input id="churn_min_visits" type="number" min="1" max="100" class="field text-left" dir="ltr" value="${settings.churn_min_visits}" />
-            <p class="hint">کمتر از این تعداد خرید، مبنای سنجش ۳۰ روز است (مشتری تک‌خرید هم پیامک می‌گیرد).</p>
+            <p class="hint">در گزارش‌ها، مشتری با خرید کمتر با مبنای ۳۰ روز سنجیده می‌شود؛ بدون ارسال پیام.</p>
           </div>
           <div>
             <label class="label" for="birthday_coupon_percent">درصد تخفیف تولد</label>

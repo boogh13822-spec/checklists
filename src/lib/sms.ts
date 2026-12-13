@@ -255,6 +255,7 @@ export async function sendSms(
   settings: AppSettings,
   params: SendSmsParams
 ): Promise<SendSmsResult> {
+  if(params.type==='weather'||params.type==='churn')return {status:'skipped',error:'AUTOMATION_DISABLED'};
   const message = sanitizeMessage(params.message);
   if (!message) {
     const result: SendSmsResult = { status: 'skipped', error: 'متن پیامک خالی است' };
@@ -275,7 +276,7 @@ export async function sendSms(
   if(params.adminOnly && delivery.deliveryMode!=='admin')return {status:'skipped',error:'ADMIN_MODE_CHANGED'};
   if(delivery.deliveryMode==='admin'){
     try {
-      const ids=await enqueueFallback(env,{...params,phone:mobile,message:sanitizeMessage(params.message,Infinity)},'admin_handoff');
+      const ids=await enqueueFallback(env,{...params,phone:mobile,message:sanitizeMessage(params.message,Infinity)},params.type==='admin'?'manual':'admin_handoff');
       if(!ids.length)throw Error('NO_DESTINATION');
       const result:SendSmsResult={status:'pending',fallbackIds:ids,deliveryKind:'admin_handoff',error:'آمادهٔ تحویل به ادمین؛ ارسال نهایی به مشتری دستی است.'};
       await finalizeSmsResult(env,params,result);return result;

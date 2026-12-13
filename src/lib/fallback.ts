@@ -1,3 +1,4 @@
+import {isDisabledAutomaticMessage,isDisabledJob} from './automation-policy';
 /**
  * صف پایدار ارسال جایگزین: D1 outbox + lease اتمیک + waitUntil / Cron.
  * «sent» در این جدول یعنی تحویل به ادمین، نه تحویل پیامک به مشترک.
@@ -97,7 +98,7 @@ export async function saveFallbackConfig(env: Bindings, body: unknown): Promise<
     await encryptionKey(env);
     if (!channels.length) throw new Error('حداقل یک مقصد انتخاب کنید.');
   }
-  if(deliveryMode==='admin')for(const type of MESSAGE_TYPES.filter(t=>!t.key.startsWith('report_'))){if(!channels.some(c=>channelAllows(c,type.key)))throw Error('برای «'+type.label+'» حداقل یک مقصد انتخاب کنید تا پیام مشتری بی‌صدا حذف نشود.');}
+  if(deliveryMode==='admin')for(const type of MESSAGE_TYPES.filter(t=>!t.key.startsWith('report_')&&!isDisabledJob(t.key))){if(!channels.some(c=>channelAllows(c,type.key)))throw Error('برای «'+type.label+'» حداقل یک مقصد انتخاب کنید تا پیام مشتری بی‌صدا حذف نشود.');}
   // Single atomic setting write: validation errors never partially update the config.
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`)
@@ -136,6 +137,7 @@ export function smsPanelActive(env: Bindings, settings: AppSettings): boolean {
 
 export async function enqueueFallback(env: Bindings, params: { phone: string; message: string; userId: number | null; type: string; expiresAt?: number; eventKey?: string; title?: string; receiptGuard?: {invoiceId:number;owner:string}; broadcastGuard?: {id:string;owner:string} },
   reason: 'inactive' | 'primary_failed' | 'test' | 'event' | 'manual' | 'admin_handoff', testChannel?: FallbackChannel): Promise<string[]> {
+  if(isDisabledAutomaticMessage(params.type,reason))return [];
   const config = await loadFallbackConfig(env);
   if (reason==='admin_handoff' ? config.deliveryMode!=='admin' : params.type === 'report_error' ? config.notifyErrors === false : reason === 'event' ? (!config.notifyEnabled || (params.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && reason !== 'test' && reason !== 'manual')) return [];
   const phone = normalizePhone(params.phone);
@@ -218,8 +220,8 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
     await env.DB.prepare(`UPDATE fallback_jobs SET payload='' WHERE type='otp' AND payload!='' AND expires_at<=?`).bind(now).run();
     await env.DB.prepare(`UPDATE fallback_jobs SET status='failed',error='DELIVERY_UNKNOWN: پردازش قبلی متوقف شد؛ احتمال تحویل نامشخص است.',completed_at=datetime('now')
       WHERE status='processing' AND locked_at<?`).bind(now - 45_000).run();
-    await env.DB.prepare(`UPDATE fallback_jobs SET status='expired',error='EXPIRED: مهلت ارسال تمام شد.',payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
-      WHERE status='pending' AND expires_at<=?`).bind(now).run();
+    await env.DB.prepare(`UPDATE fallback_jobs SET status=CASE WHEN type IN ('weather','churn','admin') AND reason NOT IN ('manual','test') THEN 'skipped' ELSE 'expired' END,error=CASE WHEN type IN ('weather','churn','admin') AND reason NOT IN ('manual','test') THEN 'AUTOMATION_DISABLED: ارسال خودکار این بخش لغو شد.' ELSE 'EXPIRED: مهلت ارسال تمام شد.' END,payload=CASE WHEN type='otp' THEN '' ELSE payload END,completed_at=datetime('now')
+      WHERE status='pending' AND (expires_at<=? OR (type IN ('weather','churn','admin') AND reason NOT IN ('manual','test')))`).bind(now).run();
     const job = await env.DB.prepare(`UPDATE fallback_jobs SET status='processing',locked_at=?,attempts=attempts+1
       WHERE id=(SELECT id FROM fallback_jobs WHERE status='pending' AND next_at<=? AND channel NOT IN (SELECT channel FROM fallback_channel_limits WHERE until_ms>?) ORDER BY CASE WHEN type='otp' THEN 0 WHEN type IN ('birthday','welcome') THEN 1 WHEN reason='test' THEN 2 WHEN type='report_error' THEN 3 WHEN broadcast_id IS NOT NULL THEN 6 WHEN reason='event' THEN 5 ELSE 4 END,next_at,rowid LIMIT 1)
       AND status='pending' RETURNING *`).bind(now, now, now).first<FallbackJob>();
@@ -234,7 +236,7 @@ export async function processFallbackQueue(env: Bindings, maintenance = false): 
       const recipient=job.broadcast_id&&job.user_id?await env.DB.prepare("SELECT is_active,sms_opt_in FROM users WHERE id=? AND role='customer'").bind(job.user_id).first<{is_active:number;sms_opt_in:number}>():null;
       if(job.broadcast_id&&(!bulk||['cancelled','expired'].includes(bulk.status)||!recipient?.is_active||!recipient.sms_opt_in)){
         status='skipped';error='BROADCAST_CANCELLED_OR_OPT_OUT: پیام همگانی لغو یا رضایت مشتری تغییر کرده است.';
-      }else if (!channel || (!['test','manual'].includes(job.reason)&&!channelAllows(channel,job.type)) || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
+      }else if (isDisabledAutomaticMessage(job.type,job.reason)||!channel || (!['test','manual'].includes(job.reason)&&!channelAllows(channel,job.type)) || (job.reason === 'admin_handoff' ? config.deliveryMode!=='admin' : job.type === 'report_error' ? config.notifyErrors === false : job.reason === 'event' ? (!config.notifyEnabled || (job.type === 'report_invoice' ? config.notifyInvoices === false : config.notifyActions === false)) : (!config.enabled && job.reason !== 'test' && job.reason !== 'manual')) || (job.reason === 'inactive' && settings && smsPanelActive(env, settings))) {
         status = 'skipped'; error = 'CONFIG_CHANGED: مسیر جایگزین خاموش یا مقصد/پنل اصلی تغییر کرده است.';
       } else if (job.expires_at <= Date.now() + 12_000) {
         status = 'expired'; error = 'EXPIRED';
@@ -315,6 +317,7 @@ export async function drainFallbackQueue(env: Bindings): Promise<void> {
 export async function retryFallbackJob(env: Bindings, id: string, confirmDuplicateRisk = false): Promise<{ previousAttempts: number; previousError: string | null }> {
   const job = await env.DB.prepare('SELECT * FROM fallback_jobs WHERE id=?').bind(id).first<FallbackJob>();
   if (!job) throw new Error('NOT_FOUND');
+  if(isDisabledAutomaticMessage(job.type,job.reason))throw Error('AUTOMATION_DISABLED');
   if (job.type === 'otp') throw new Error('OTP_NO_REPLAY');
   if (job.status !== 'failed' || job.expires_at <= Date.now() + 12_000) throw new Error('NOT_RETRYABLE');
   const certain = /^(INVALID_TOKEN|INVALID_CHAT|FORBIDDEN|CONFIG_OR_KEY_ERROR|RATE_LIMITED):/.test(job.error ?? '');
